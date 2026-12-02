@@ -233,6 +233,17 @@
     display: flex;
     gap: var(--spacing-6);}
 
+.admin-table .account-delegation-cell { white-space: normal; overflow-wrap: anywhere; }
+.account-delegation-cell ul {
+    display: grid;
+    gap: var(--spacing-8);
+    min-width: 11rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.account-delegation-cell small { display: block; color: var(--color-text-secondary); }
+
 .permission-rule-callout {
     display: flex;
     align-items: flex-start;

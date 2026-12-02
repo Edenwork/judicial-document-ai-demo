@@ -372,11 +372,11 @@
   auditLogs.forEach(prepareAudit);
 
   const initialAccounts = [
-    { id: "huang.jg", name: "黃建國", unit: "國兩司", orgId: "directorate", role: "司長", lastLogin: "今日 14:06", status: "啟用" },
-    { id: "chen.ks", name: "陳國勝", unit: "國際科", orgId: "international", role: "科長", lastLogin: "今日 13:28", status: "啟用" },
-    { id: "wang.xm", name: "王小明", unit: "國際科／亞洲股", orgId: "asia", role: "股長", lastLogin: "今日 09:12", status: "啟用" },
-    { id: "lin.se", name: "林淑恩", unit: "亞洲股／東南亞", orgId: "southeast-asia", role: "承辦人", lastLogin: "昨日 16:45", status: "啟用" },
-    { id: "hsu.mt", name: "徐美婷", unit: "國際科／美洲股", orgId: "americas", role: "承辦人", lastLogin: "登入失敗 5 次", status: "鎖定" },
+    { id: "huang.jg", name: "黃建國", unit: "國兩司", orgId: "directorate", role: "司長", lastLogin: "2026/08/20", status: "啟用" },
+    { id: "chen.ks", name: "陳國勝", unit: "國際科", orgId: "international", role: "科長", lastLogin: "2026/08/20", status: "啟用" },
+    { id: "wang.xm", name: "王小明", unit: "國際科／亞洲股", orgId: "asia", role: "股長", lastLogin: "2026/08/20", status: "啟用" },
+    { id: "lin.se", name: "林淑恩", unit: "亞洲股／東南亞", orgId: "southeast-asia", role: "承辦人", lastLogin: "2026/08/19", status: "啟用" },
+    { id: "hsu.mt", name: "徐美婷", unit: "國際科／美洲股", orgId: "americas", role: "承辦人", lastLogin: "—", status: "鎖定" },
     { id: "ho.zh", name: "何宗翰", unit: "兩岸科", orgId: "cross-strait", role: "承辦人", lastLogin: "2026/08/15", status: "停用" },
   ];
   const accountRoles = ['司長', '科長', '股長', '承辦人', '系統管理員'];
@@ -509,7 +509,11 @@
           account && typeof account.id === 'string' && accountIdPattern.test(account.id) &&
           ['name', 'unit', 'orgId', 'lastLogin'].every(field => typeof account[field] === 'string') &&
           accountRoles.includes(account.role) && accountStatuses.includes(account.status))) {
-          accounts = state.accounts;
+          accounts = state.accounts.map(account => {
+            if (!/^(今日|昨日|登入失敗)/.test(account.lastLogin)) return account;
+            const seed = initialAccounts.find(item => item.id === account.id);
+            return { ...account, lastLogin: seed?.lastLogin || '—' };
+          });
           periods = state.periods.filter(period =>
             period && typeof period.id === 'string' && typeof period.sourceId === 'string' &&
             Array.isArray(period.proxyIds) && Array.isArray(period.scopeIds) &&
@@ -526,6 +530,10 @@
         .map(node => node.name).join("／") || account.unit;
     }
     const getAccount = id => accounts.find(account => account.id === id);
+    function describeDelegation(proxyName, principal, principalId) {
+      const unit = principal && (findOrganizationNode(saved, principal.orgId)?.name || principal.unit);
+      return proxyName + '代理' + (unit ? unit + '的' : '') + (principal?.name || principalId);
+    }
     function readOwnScope(account) {
       if (account?.status !== '啟用' || account.role === '系統管理員') return [];
       const node = findOrganizationNode(saved, account.orgId);
@@ -702,13 +710,32 @@
 
     function renderAccountTable() {
       const filteredAccounts = getFilteredAccounts();
+      const today = Delegation.today();
+      const summaries = new Map();
+      for (const period of periods) {
+        if (period.end < today) continue;
+        const principal = getAccount(period.sourceId);
+        for (const id of period.proxyIds) {
+          const proxy = getAccount(id);
+          const description = describeDelegation(proxy?.name || id, principal, period.sourceId);
+          const status = Delegation.status(period, principal, proxy, today);
+          const summary = '<li>' + escapeHtml(description) + '<small>' +
+            escapeHtml(period.start.replaceAll('-', '/') + ' 至 ' + period.end.replaceAll('-', '/') + ' · ' + status) + '</small></li>';
+          for (const accountId of new Set([period.sourceId, id])) {
+            if (!summaries.has(accountId)) summaries.set(accountId, []);
+            summaries.get(accountId).push(summary);
+          }
+        }
+      }
       document.getElementById("accountResultCount").textContent = filteredAccounts.length + " 筆";
       document.getElementById("accountEmpty").hidden = filteredAccounts.length > 0;
       accountTableBody.innerHTML = filteredAccounts.map(function (account) {
+        const summary = summaries.get(account.id);
         return '<tr data-account-id="' + escapeHtml(account.id) + '"><td><div class="account-user"><span class="account-avatar">' +
           escapeHtml(account.name.slice(0, 1)) + '</span><div class="account-identity"><strong>' + escapeHtml(account.name) +
           "</strong><span>" + escapeHtml(account.id) + "</span></div></div></td><td>" + escapeHtml(accountUnit(account)) + "</td><td>" +
-          escapeHtml(account.role) + "</td><td>" + escapeHtml(account.lastLogin) + '</td><td><span class="badge-status ' +
+          escapeHtml(account.role) + "</td><td>" + escapeHtml(account.lastLogin) + '</td><td class="account-delegation-cell">' +
+          (summary ? '<ul>' + summary.join('') + '</ul>' : '<span class="subtle">—</span>') + '</td><td><span class="badge-status ' +
           getStatusClass(account.status) + '">' + escapeHtml(account.status) + '</span></td><td><div class="account-actions">' +
           '<button class="icon-btn edit-account" type="button" aria-label="編輯 ' +
           escapeHtml(account.name) + '"><i data-lucide="pencil"></i></button>' +
@@ -1236,10 +1263,8 @@
           const proxyIds = period.sourceId === account.id ? period.proxyIds : period.proxyIds.filter(id => id === account.id);
           if (!proxyIds.length) return [];
           const principal = find(period.sourceId);
-          const unit = principal && (findOrganizationNode(saved, principal.orgId)?.name || principal.unit);
-          const name = principal?.name || period.sourceId;
           return proxyIds.map(id => ({
-            text: (find(id)?.name || id) + '代理' + (unit ? unit + '的' : '') + name,
+            text: describeDelegation(find(id)?.name || id, principal, period.sourceId),
             period: periodDates(period),
           }));
         });
@@ -1418,7 +1443,10 @@
     let previewDate = Delegation.today();
     global.setInterval(() => {
       const date = Delegation.today();
-      if (date !== previewDate && scopeAccountId) renderScopePreview();
+      if (date !== previewDate) {
+        if (periods.length) renderAccountTable();
+        if (scopeAccountId) renderScopePreview();
+      }
       previewDate = date;
     }, 60_000);
   };
