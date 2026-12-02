@@ -1211,7 +1211,7 @@
             aria-labelledby="permissionRulesTab" hidden>
             <div class="permission-rule-callout">
               <i data-lucide="info"></i>
-              <div><strong>組織資料範圍採向下繼承</strong><span>使用者可查看所屬節點及全部下層資料；不可查看上層節點、同層其他分支或其下層資料。</span></div>
+              <div><strong>組織資料範圍採向下繼承</strong><span>原有查閱範圍涵蓋所屬節點及其下層。休假代理依核准範圍及期間加開查閱。</span></div>
             </div>
             <div class="permission-layout">
               <section class="panel organization-panel" aria-labelledby="organizationHeading">
@@ -1238,6 +1238,10 @@
                     <button type="button" class="btn btn-sm btn-primary" id="orgSave">儲存組織階層</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="orgCancel">取消編輯</button>
                   </div>
+                </div>
+                <div class="organization-legend" id="organizationLegend">
+                  <span><span class="organization-legend-swatch" aria-hidden="true"></span>可查閱節點</span>
+                  <span><span class="organization-legend-swatch organization-legend-swatch--selected" aria-hidden="true"></span>目前選取</span>
                 </div>
                 <div class="organization-tree" id="organizationTree"></div>
               </section>

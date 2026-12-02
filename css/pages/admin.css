@@ -266,7 +266,7 @@
 .permission-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(300px, .8fr);
-    align-items: stretch;
+    align-items: start;
     margin-bottom: var(--spacing-14);    gap: var(--spacing-14);}
 
 .organization-tree {
@@ -284,7 +284,30 @@
 }
 
 .organization-tree>ul {
+    min-width: max-content;
     padding-top: 0;
+}
+
+.organization-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-8) var(--spacing-16);
+    padding: var(--spacing-12) var(--spacing-18) 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+}
+
+.organization-legend[hidden] { display: none; }
+.organization-legend > span { display: inline-flex; align-items: center; gap: var(--spacing-8); }
+.organization-legend-swatch {
+    width: 12px;
+    height: 12px;
+    background: var(--color-action-primary);
+    border-radius: var(--radius-sm);
+}
+.organization-legend-swatch--selected {
+    background: var(--color-surface-primary);
+    box-shadow: 0 0 0 2px var(--color-brand-700);
 }
 
 .organization-tree li {
@@ -363,10 +386,19 @@
     border-color: var(--color-brand-400);
 }
 
-.organization-node.active {
+.organization-node--accessible {
     color: var(--color-on-dark);
     background: var(--color-action-primary);
     border-color: var(--color-action-primary);
+}
+
+.organization-node.active {
+    box-shadow: 0 0 0 2px var(--color-surface-primary), 0 0 0 4px var(--color-brand-700);
+}
+
+.organization-node:focus-visible {
+    outline: 2px solid var(--color-brand-700);
+    outline-offset: 5px;
 }
 
 .scope-preview-body {
@@ -427,6 +459,44 @@
 .scope-chip--blocked {
     color: var(--color-text-muted);
     background: var(--color-neutral-100);
+}
+
+.scope-members {
+    padding-top: var(--spacing-12);
+    border-top: 1px solid var(--color-border-subtle);
+    overflow-wrap: anywhere;
+}
+.scope-members h4 {
+    margin: 0 0 var(--spacing-8);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-md);
+}
+.scope-members dl, .scope-members dd { margin: 0; }
+.scope-member-group {
+    display: grid;
+    gap: var(--spacing-4);
+    padding: var(--spacing-8) var(--spacing-10);
+}
+.scope-member-group + .scope-member-group { border-top: 1px solid var(--color-border-subtle); }
+.scope-member-group--selected { background: var(--color-brand-50); }
+.scope-member-group dt, .scope-member-group li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spacing-4) var(--spacing-8);
+}
+.scope-member-group ul {
+    display: grid;
+    gap: var(--spacing-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.scope-member-group small, .scope-member-selection {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-regular);
 }
 
 .role-matrix-panel .panel-header {

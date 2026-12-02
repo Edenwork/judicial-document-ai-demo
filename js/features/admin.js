@@ -716,47 +716,81 @@
       const children = node.children.length
         ? "<ul>" + node.children.map(renderOrganizationBranch).join("") + "</ul>"
         : "";
-      return '<li><button class="organization-node' + (node.id === selectedOrganizationId ? " active" : "") +
-        '" data-organization-id="' + node.id + '" type="button">' + escapeHtml(node.name) + "</button>" + children + "</li>";
+      return '<li><button class="organization-node" data-organization-id="' + node.id +
+        '" type="button">' + escapeHtml(node.name) + "</button>" + children + "</li>";
+    }
+
+    function scopeGroup(title, labels, emptyMessage, blocked = false) {
+      const chipClass = blocked ? 'scope-chip scope-chip--blocked' : 'scope-chip';
+      const chips = labels.map(label => '<span class="' + chipClass + '">' + escapeHtml(label) + '</span>').join('');
+      return '<div class="scope-group"><h4>' + title + '</h4><div class="scope-chips">' +
+        (chips || '<span class="subtle">' + emptyMessage + '</span>') + '</div></div>';
+    }
+
+    function renderScopeMembers(nodes, visibleIds) {
+      const membersByOrganization = new Map();
+      for (const account of accounts) {
+        if (!visibleIds.has(account.orgId)) continue;
+        if (!membersByOrganization.has(account.orgId)) membersByOrganization.set(account.orgId, []);
+        membersByOrganization.get(account.orgId).push(account);
+      }
+      const groups = nodes.filter(node => visibleIds.has(node.id) &&
+        (membersByOrganization.has(node.id) || node.id === selectedOrganizationId));
+      const list = groups.map(node => {
+        const members = membersByOrganization.get(node.id) || [];
+        const isSelected = node.id === selectedOrganizationId;
+        return `<div class="scope-member-group${isSelected ? ' scope-member-group--selected' : ''}">
+          <dt>${escapeHtml(node.name)}${isSelected ? '<span class="scope-member-selection">目前選取</span>' : ''}</dt>
+          <dd>${members.length ? `<ul>${members.map(member => `<li>
+            <span>${escapeHtml(member.name)}</span>
+            <small>${escapeHtml(member.role + (member.status === '啟用' ? '' : ' · ' + member.status))}</small>
+          </li>`).join('')}</ul>` : '<span class="subtle">目前沒有成員。</span>'}</dd>
+        </div>`;
+      }).join('');
+      return `<section class="scope-members">
+        <h4>科股成員</h4>
+        ${list ? '<dl>' + list + '</dl>' : '<p class="subtle mb-0">此查閱範圍內沒有成員。</p>'}
+      </section>`;
     }
 
     function renderScopePreview() {
       const account = getAccount(scopeAccountId);
-      if (account) {
-        const { own, extra } = Delegation.effectiveScope(account, accounts, periods, readOwnScope);
-        const visibleIds = new Set([...own, ...extra]);
-        const blocked = flattenOrganization(saved).map(node => node.id).filter(id => !visibleIds.has(id));
-        function scopeGroup(title, ids, emptyMessage, blocked = false) {
-          const chipClass = blocked ? 'scope-chip scope-chip--blocked' : 'scope-chip';
-          const chips = ids.map(id => '<span class="' + chipClass + '">' + escapeHtml(scopeLabel(id)) + '</span>').join('');
-          return '<div class="scope-group"><h4>' + title + '</h4><div class="scope-chips">' +
-            (chips || '<span class="subtle">' + emptyMessage + '</span>') + '</div></div>';
-        }
-        byId('scopePreview').innerHTML = '<div class="scope-selected"><small>目前檢視的帳號</small><strong>' +
-          escapeHtml(account.name) + '</strong><span>' + escapeHtml(accountUnit(account) + '｜' + account.role) + '</span></div>' +
-          scopeGroup('原有查閱範圍', own, '無原有查閱範圍') +
-          scopeGroup('休假代理加開的查閱範圍', extra, '目前沒有額外開放的資料') +
-          scopeGroup('不可查閱範圍', blocked, '無其他限制', true) +
-          '<p class="subtle mb-0">此處預覽示範帳號的查閱範圍。</p>';
-        return;
-      }
-      const selectedNode = findOrganizationNode(organization, selectedOrganizationId);
-      const path = findOrganizationPath(organization, selectedOrganizationId) || [];
-      const visibleNodes = flattenOrganization(selectedNode, []);
-      const visibleIds = new Set(visibleNodes.map(function (node) { return node.id; }));
-      const blockedNodes = flattenOrganization(organization).filter(function (node) { return !visibleIds.has(node.id); });
-      const visibleChips = visibleNodes.map(function (node) {
-        return '<span class="scope-chip">' + escapeHtml(node.name) + "</span>";
-      }).join("");
-      const blockedChips = blockedNodes.length
-        ? blockedNodes.map(function (node) { return '<span class="scope-chip scope-chip--blocked">' + escapeHtml(node.name) + "</span>"; }).join("")
-        : '<span class="scope-chip">無其他限制</span>';
-
-      document.getElementById("scopePreview").innerHTML = '<div class="scope-selected"><small>目前選取節點</small><strong>' +
-        escapeHtml(selectedNode.name) + "</strong><span>" + escapeHtml(path.map(function (node) { return node.name; }).join(" › ")) +
-        '</span></div><div class="scope-group"><h4><i data-lucide="eye"></i>可查看自己與所有下層</h4><div class="scope-chips">' +
-        visibleChips + '</div></div><div class="scope-group"><h4><i data-lucide="eye-off"></i>不可查看上層與其他分支</h4><div class="scope-chips">' +
-        blockedChips + "</div></div>";
+      const path = findOrganizationPath(organization, selectedOrganizationId);
+      const selectedNode = path.at(-1);
+      const nodes = flattenOrganization(organization);
+      const { own, extra } = account
+        ? Delegation.effectiveScope(account, accounts, periods, readOwnScope)
+        : { own: flattenOrganization(selectedNode).map(node => node.id), extra: [] };
+      const visibleIds = new Set([...own, ...extra]);
+      const blockedNodes = nodes.filter(node => !visibleIds.has(node.id));
+      const showAccess = !editing || Boolean(account);
+      byId('organizationLegend').hidden = !showAccess;
+      organizationTree.querySelectorAll('.organization-node').forEach(button => {
+        const id = button.dataset.organizationId;
+        const isSelected = id === selectedOrganizationId;
+        const isAccessible = visibleIds.has(id);
+        button.classList.toggle('active', isSelected);
+        button.classList.toggle('organization-node--accessible', showAccess && isAccessible);
+        if (isSelected) button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+        if (showAccess) button.setAttribute('aria-label', button.textContent + '，' + (isAccessible ? '可查閱' : '不可查閱'));
+        else button.removeAttribute('aria-label');
+      });
+      const nodePath = escapeHtml(path.map(node => node.name).join(' › '));
+      const summary = account
+        ? '<div class="scope-selected"><small>目前檢視的帳號</small><strong>' + escapeHtml(account.name) +
+          '</strong><span>' + escapeHtml(accountUnit(account) + '｜' + account.role) + '</span>' +
+          '<small class="mt-2">目前選取節點</small><span>' + nodePath + '</span>' +
+          '<button class="btn btn-sm btn-outline-secondary mt-2" type="button" data-clear-account-scope>返回組織預覽</button></div>'
+        : '<div class="scope-selected"><small>目前選取節點</small><strong>' +
+          escapeHtml(selectedNode.name) + '</strong><span>' + nodePath + '</span></div>';
+      const groups = account
+        ? scopeGroup('原有查閱範圍', own.map(scopeLabel), '無原有查閱範圍') +
+          scopeGroup('休假代理加開的查閱範圍', extra.map(scopeLabel), '目前沒有額外開放的資料') +
+          scopeGroup('不可查閱範圍', blockedNodes.map(node => scopeLabel(node.id)), '無其他限制', true)
+        : scopeGroup('<i data-lucide="eye"></i>可查看自己與所有下層', nodes.filter(node => visibleIds.has(node.id)).map(node => node.name), '') +
+          scopeGroup('<i data-lucide="eye-off"></i>不可查看上層與其他分支', blockedNodes.map(node => node.name), '無其他限制', true);
+      byId('scopePreview').innerHTML = summary + groups + renderScopeMembers(nodes, visibleIds);
       App.renderIcons();
     }
 
@@ -889,7 +923,17 @@
 
     organizationTree.addEventListener("click", function (event) {
       const nodeButton = event.target.closest(".organization-node");
-      if (nodeButton) selectOrganization(nodeButton.dataset.organizationId);
+      if (!nodeButton) return;
+      selectedOrganizationId = nodeButton.dataset.organizationId;
+      renderScopePreview();
+      if (editing) updateEditor();
+    });
+
+    byId('scopePreview').addEventListener('click', event => {
+      if (!event.target.closest('[data-clear-account-scope]')) return;
+      scopeAccountId = null;
+      renderScopePreview();
+      organizationTree.querySelector('[aria-current="true"]')?.focus();
     });
 
     document.querySelectorAll("[data-admin-tab]").forEach(function (button) {
