@@ -44,6 +44,14 @@
 .delegation-preview ul { margin: 0; padding: 0; list-style: none; }
 .delegation-periods:empty { display: none; }
 .delegation-period { padding: 8px 0; }
+.delegation-period > :first-child { flex: 1 1 12rem; min-width: 0; }
+.delegation-period-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+  align-self: flex-start;
+}
 .delegation-period + .delegation-period { border-top: 1px solid var(--color-border-default); }
 .delegation-period strong,
 .delegation-period small { display: block; overflow-wrap: anywhere; }

@@ -1014,10 +1014,11 @@
       const list = editor.querySelector('[data-proxy-list]');
       const preview = editor.querySelector('[data-period-preview]');
       const error = editor.querySelector('[data-period-error]');
-      const { proxySearch, proxyStart, proxyEnd } = form.elements;
-      const original = periods.filter(period => period.sourceId === account.id);
+      const { proxyPrincipal, proxySearch, proxyStart, proxyEnd } = form.elements;
+      const original = periods;
       let draft = original.slice();
-      let editingId = null;
+      let editingPeriod = null;
+      let editingReceived = false;
       let selected = new Set();
 
       const source = () => ({
@@ -1026,6 +1027,9 @@
         role: form.elements.role.value,
       });
       const periodDates = period => period.start + ' 至 ' + period.end;
+      const related = items => items.filter(period => period.sourceId === account.id || period.proxyIds.includes(account.id));
+      const editorPrincipal = () => editingReceived ? getAccount(proxyPrincipal.value) : source();
+      const periodId = () => Array.from(global.crypto.getRandomValues(new Uint32Array(4))).join('-');
       const person = id => {
         const proxy = getAccount(id);
         return proxy ? escapeHtml(proxy.name + '（' + accountUnit(proxy) + '／' + proxy.role + '）') : escapeHtml(id);
@@ -1038,9 +1042,10 @@
 
       function renderSummaries() {
         const today = Delegation.today();
-        add.textContent = draft.length ? '新增代理期間' : '設定代理';
+        const assigned = draft.filter(period => period.sourceId === account.id);
+        add.textContent = assigned.length ? '新增代理期間' : '設定代理';
         section.querySelector('[data-delegation-dirty]').hidden = JSON.stringify(original) === JSON.stringify(draft);
-        outgoing.innerHTML = draft.map(period => {
+        outgoing.innerHTML = assigned.map(period => {
           const states = new Set(period.proxyIds.map(id => Delegation.status(period, source(), getAccount(id), today)));
           const state = states.size === 1 ? [...states][0] : '部分暫停';
           const canEdit = period.end >= today;
@@ -1050,19 +1055,28 @@
             ${canEdit ? `<button class="btn btn-sm btn-outline-secondary" type="button" data-edit-period="${escapeHtml(period.id)}" aria-label="編輯代理期間 ${escapeHtml(periodDates(period))}" ${editor.hidden ? '' : 'disabled'}>編輯代理</button>` : ''}
           </li>`;
         }).join('');
-        const received = periods.filter(period => period.proxyIds.includes(account.id));
+        const received = draft.filter(period => period.proxyIds.includes(account.id));
         incoming.hidden = !received.length;
         incoming.innerHTML = received.map(period => {
           const principal = getAccount(period.sourceId);
           const state = Delegation.status(period, principal, source(), today);
           const scope = Delegation.approvedScope(period, principal, readOwnScope);
+          const currentScope = readOwnScope(principal);
+          const needsReview = currentScope.some(id => !period.scopeIds.includes(id));
+          const target = escapeHtml((principal?.name || period.sourceId) + '，' + periodDates(period));
+          const disabled = editor.hidden ? '' : 'disabled';
           return `<li class="delegation-period">
             <div><strong>此帳號代理 ${escapeHtml(principal?.name || period.sourceId)}</strong>
               <small>${escapeHtml(periodDates(period))} · ${state}</small>
               <details><summary>檢視代理設定</summary>
                 <p class="subtle">被代理人 ${person(period.sourceId)}</p>
                 ${state === '生效中' || state === '尚未生效' ? '<p class="subtle">此筆代理可額外查閱 ' + addedScope(scope, source()) + '</p>' : ''}
+                ${period.end >= today && needsReview ? '<p class="subtle">被代理人的查閱範圍有變更。編輯此代理可重新確認範圍。</p>' : ''}
               </details></div>
+            <div class="delegation-period-actions">
+              ${period.end >= today ? `<button class="btn btn-sm btn-outline-secondary" type="button" data-edit-received="${escapeHtml(period.id)}" aria-label="編輯代理 ${target}" ${disabled}>編輯代理</button>` : ''}
+              <button class="btn btn-sm btn-outline-danger" type="button" data-delete-received="${escapeHtml(period.id)}" aria-label="刪除代理 ${target}" ${disabled}>刪除代理</button>
+            </div>
           </li>`;
         }).join('');
       }
@@ -1081,50 +1095,73 @@
       }
 
       function renderDraftPreview() {
-        const ids = readOwnScope(source());
+        const ids = readOwnScope(editorPrincipal());
         editor.querySelector('[data-proxy-count]').textContent = '已選 ' + selected.size + ' 人';
         preview.hidden = !selected.size;
         preview.querySelector('ul').innerHTML = [...selected].map(id =>
-          '<li><strong>' + person(id) + '</strong><span>' + addedScope(ids, getAccount(id)) + '</span></li>').join('');
+          '<li><strong>' + person(id) + '</strong><span>' + addedScope(ids, id === account.id ? source() : getAccount(id)) + '</span></li>').join('');
       }
 
-      function closeEditor(focus) {
+      function closeEditor(focusId) {
         editor.hidden = true;
         add.hidden = false;
-        outgoing.querySelectorAll('button').forEach(button => { button.disabled = false; });
-        if (focus) add.focus();
+        renderSummaries();
+        const editButtons = section.querySelectorAll('[data-edit-received], [data-edit-period]');
+        const matching = [...editButtons].find(button => (button.dataset.editReceived || button.dataset.editPeriod) === focusId);
+        (matching || add).focus();
       }
 
-      function openEditor(period) {
-        editingId = period?.id ?? null;
-        selected = new Set(period?.proxyIds);
+      function openEditor(period, received = false) {
+        editingPeriod = period || null;
+        editingReceived = received;
+        selected = new Set(received ? [account.id] : period?.proxyIds);
         proxySearch.value = '';
         proxyStart.value = period?.start || Delegation.today();
         proxyEnd.value = period?.end || '';
         error.hidden = true;
         add.hidden = true;
-        editor.querySelector('[data-remove-period]').hidden = !period;
-        outgoing.querySelectorAll('button').forEach(button => { button.disabled = true; });
+        editor.querySelector('[data-remove-period]').hidden = !period || received;
+        editor.querySelector('[data-proxy-picker]').hidden = received;
+        editor.querySelector('[data-principal-picker]').hidden = !received;
+        if (received) {
+          proxyPrincipal.innerHTML = accounts.filter(candidate => candidate.id !== account.id &&
+            (candidate.id === period.sourceId || readOwnScope(candidate).length))
+            .map(candidate => `<option value="${escapeHtml(candidate.id)}">${person(candidate.id)}</option>`).join('');
+          proxyPrincipal.value = period.sourceId;
+        }
         editor.hidden = false;
-        renderCandidates();
+        renderSummaries();
+        if (!received) renderCandidates();
         renderDraftPreview();
-        proxySearch.focus();
+        (received ? proxyPrincipal : proxySearch).focus();
+      }
+
+      function replaceReceived(period, replacement) {
+        const others = period.proxyIds.filter(id => id !== account.id);
+        const next = [];
+        if (others.length) next.push({ ...period, proxyIds: others });
+        const edited = replacement && (others.length ? { ...replacement, id: periodId() } : replacement);
+        if (edited) next.push(edited);
+        draft = draft.flatMap(item => item.id === period.id ? next : [item]);
+        return edited?.id;
       }
 
       function applyPeriod() {
         const start = proxyStart.value;
         const end = proxyEnd.value;
-        const scopeIds = readOwnScope(source());
+        const principal = editorPrincipal();
+        const scopeIds = readOwnScope(principal);
         let message = '';
         let field;
         if (!selected.size || [...selected].some(id => getAccount(id)?.status !== '啟用')) {
-          message = '請至少選擇一位啟用中的代理人，並移除無法使用的帳號。';
-          field = proxySearch;
+          message = editingReceived ? '代理人帳號須為啟用狀態。' : '請至少選擇一位啟用中的代理人，並移除無法使用的帳號。';
+          if (!editingReceived) field = proxySearch;
         } else if (!periodDatePattern.test(start) || !periodDatePattern.test(end) || end < start || end < Delegation.today()) {
           message = '請填寫有效的代理期間，結束日須為今天或之後，且不得早於開始日。';
           field = start ? proxyEnd : proxyStart;
         } else if (!scopeIds.length) {
-          message = '此帳號目前沒有可提供代理查閱的資料範圍。請確認組織、角色與帳號狀態。';
+          message = '被代理人目前沒有可提供代理查閱的資料範圍。請確認組織、角色與帳號狀態。';
+          if (editingReceived) field = proxyPrincipal;
         }
         if (message) {
           error.textContent = message;
@@ -1132,11 +1169,16 @@
           field?.focus();
           return false;
         }
-        const id = editingId || Array.from(global.crypto.getRandomValues(new Uint32Array(4))).join('-');
-        const period = { id, sourceId: account.id, proxyIds: [...selected], start, end, scopeIds };
-        draft = editingId ? draft.map(item => item.id === editingId ? period : item) : [...draft, period];
-        renderSummaries();
-        closeEditor(true);
+        const id = editingPeriod?.id || periodId();
+        const period = { id, sourceId: principal.id, proxyIds: [...selected], start, end, scopeIds };
+        let focusId = id;
+        if (editingReceived) {
+          const before = { ...editingPeriod, proxyIds: [account.id] };
+          if (JSON.stringify(before) !== JSON.stringify(period)) focusId = replaceReceived(editingPeriod, period);
+        } else {
+          draft = editingPeriod ? draft.map(item => item.id === id ? period : item) : [...draft, period];
+        }
+        closeEditor(focusId);
         return true;
       }
 
@@ -1145,6 +1187,17 @@
         const id = event.target.closest('[data-edit-period]')?.dataset.editPeriod;
         if (id) openEditor(draft.find(period => period.id === id));
       };
+      incoming.onclick = event => {
+        const edit = event.target.closest('[data-edit-received]');
+        const remove = event.target.closest('[data-delete-received]');
+        if (edit) openEditor(draft.find(period => period.id === edit.dataset.editReceived), true);
+        if (remove) {
+          replaceReceived(draft.find(period => period.id === remove.dataset.deleteReceived), null);
+          renderSummaries();
+          (incoming.querySelector('button') || add).focus();
+        }
+      };
+      proxyPrincipal.onchange = renderDraftPreview;
       proxySearch.oninput = renderCandidates;
       proxySearch.onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
       list.onchange = event => {
@@ -1161,15 +1214,14 @@
       form.elements.organization.addEventListener('change', renderDraftPreview);
       form.elements.role.addEventListener('change', renderDraftPreview);
       editor.querySelector('[data-apply-period]').onclick = applyPeriod;
-      editor.querySelector('[data-cancel-period]').onclick = () => closeEditor(true);
+      editor.querySelector('[data-cancel-period]').onclick = () => closeEditor(editingPeriod?.id);
       editor.querySelector('[data-remove-period]').onclick = () => {
-        draft = draft.filter(period => period.id !== editingId);
-        renderSummaries();
-        closeEditor(true);
+        draft = draft.filter(period => period.id !== editingPeriod.id);
+        closeEditor();
       };
       renderSummaries();
 
-      const describe = items => items.map(period => periodDates(period) + '｜' +
+      const describe = items => items.map(period => periodDates(period) + '｜' + period.sourceId + ' → ' +
         period.proxyIds.join('、') + '｜' + period.scopeIds.map(scopeLabel).join('、')).join('\n');
       return {
         refresh() {
@@ -1181,15 +1233,15 @@
           const sourceScope = new Set(readOwnScope({ ...source(), status: '啟用' }));
           const next = draft.map(period => {
             // 以原核准節點為上限，組織或角色調整只會縮小既有授權。
-            if (period.end < Delegation.today()) return period;
+            if (period.sourceId !== account.id || period.end < Delegation.today()) return period;
             const scopeIds = period.scopeIds.filter(id => sourceScope.has(id));
             return { ...period, scopeIds };
           });
           return {
-            periods: [...periods.filter(period => period.sourceId !== account.id), ...next],
+            periods: next,
             changed: JSON.stringify(original) !== JSON.stringify(next),
-            before: describe(original),
-            after: describe(next),
+            before: describe(related(original)),
+            after: describe(related(next)),
           };
         },
       };
@@ -1220,7 +1272,8 @@
                 <label>結束日<input class="form-control" type="date" name="proxyEnd"></label>
               </div>
               <p class="subtle mb-0">以臺灣時間計算，開始日與結束日均包含在內。</p>
-              <div>
+              <label data-principal-picker hidden>被代理人<select class="form-select" name="proxyPrincipal"></select></label>
+              <div data-proxy-picker>
                 <label>搜尋代理人<input class="form-control" type="search" name="proxySearch" placeholder="姓名、帳號、科別／股別或角色"></label>
                 <p class="subtle my-2" role="status" data-proxy-count></p>
                 <div class="delegation-options" role="group" aria-label="可選的代理人" data-proxy-list></div>
