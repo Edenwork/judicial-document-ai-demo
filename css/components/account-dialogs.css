@@ -71,8 +71,15 @@
   border-radius: var(--radius-md, 8px);
 }
 
-.delegation-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.delegation-dates input { min-width: 0; }
+.delegation-dates,
+.delegation-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.delegation-dates input,
+.delegation-filters label { min-width: 0; }
+.delegation-filters select { text-overflow: ellipsis; }
 .delegation-options { max-height: 12rem; overflow-y: auto; }
 .account-form label.delegation-option {
   grid-template-columns: auto minmax(0, 1fr);
@@ -96,5 +103,5 @@
 .delegation-editor-actions { justify-content: flex-end; }
 
 @media (max-width: 420px) {
-  .delegation-dates { grid-template-columns: minmax(0, 1fr); }
+  .delegation-dates, .delegation-filters { grid-template-columns: minmax(0, 1fr); }
 }

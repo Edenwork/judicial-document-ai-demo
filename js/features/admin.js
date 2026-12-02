@@ -1019,7 +1019,7 @@
       const list = editor.querySelector('[data-proxy-list]');
       const preview = editor.querySelector('[data-period-preview]');
       const error = editor.querySelector('[data-period-error]');
-      const { proxyPrincipal, proxySearch, proxyStart, proxyEnd } = form.elements;
+      const { proxyPrincipal, proxyGroup, proxySearch, proxyStart, proxyEnd } = form.elements;
       const original = periods;
       let draft = original.slice();
       let editingPeriod = null;
@@ -1087,9 +1087,12 @@
 
       function renderCandidates() {
         const query = proxySearch.value.trim().toLowerCase().split(/\s+/);
+        const group = findOrganizationNode(saved, proxyGroup.value);
+        const groupIds = group ? new Set(flattenOrganization(group).map(node => node.id)) : null;
         const candidates = accounts.filter(proxy => {
           const label = [proxy.id, proxy.name, accountUnit(proxy), proxy.role].join(' ').toLowerCase();
           return proxy.id !== account.id && (proxy.status === '啟用' || selected.has(proxy.id)) &&
+            (!groupIds || groupIds.has(proxy.orgId)) &&
             query.every(word => label.includes(word));
         });
         list.innerHTML = candidates.map(proxy => `<label class="delegation-option">
@@ -1119,6 +1122,7 @@
         editingPeriod = period || null;
         editingReceived = received;
         selected = new Set(received ? [account.id] : period?.proxyIds);
+        proxyGroup.value = '';
         proxySearch.value = '';
         proxyStart.value = period?.start || Delegation.today();
         proxyEnd.value = period?.end || '';
@@ -1202,6 +1206,7 @@
         }
       };
       proxyPrincipal.onchange = renderDraftPreview;
+      proxyGroup.onchange = renderCandidates;
       proxySearch.oninput = renderCandidates;
       proxySearch.onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
       list.onchange = event => {
@@ -1265,15 +1270,17 @@
 
     function openAccount(account) {
       const existing = Boolean(account);
-      const options = flattenOrganization(saved).map(n => {
-        const path = findOrganizationPath(saved, n.id).map(x => x.name).join('／');
-        return `<option value="${escapeHtml(n.id)}" ${account?.orgId === n.id ? 'selected' : ''}>${escapeHtml(path)}</option>`;
-      }).join('');
+      const organizationNodes = flattenOrganization(saved).map(node => ({
+        id: node.id,
+        label: findOrganizationPath(saved, node.id).map(item => item.name).join('／'),
+      }));
+      const organizationOptions = selected => organizationNodes.map(({ id, label }) =>
+        `<option value="${escapeHtml(id)}" ${selected === id ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
       const d = Security.modal(existing ? '編輯帳號' : '新增帳號', `
         <form class="account-form">
           <label>帳號<input class="form-control" name="accountId" required maxlength="80" pattern="[A-Za-z0-9._\\-]+" title="限英文字母、數字、點、底線及連字號" value="${escapeHtml(account?.id || '')}" ${existing ? 'readonly' : ''}></label>
           <label>姓名<input class="form-control" name="fullName" required maxlength="60" value="${escapeHtml(account?.name || '')}"></label>
-          <label>所屬組織（科別／股別）<select class="form-select" name="organization" required><option value="">請選擇</option>${options}</select></label>
+          <label>所屬組織（科別／股別）<select class="form-select" name="organization" required><option value="">請選擇</option>${organizationOptions(account?.orgId)}</select></label>
           <label>角色／職位<select class="form-select" name="role" required><option value="">請選擇</option>${accountRoles.map(r => `<option ${account?.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
           <p class="subtle mb-0">資料查閱範圍依組織節點及角色設定；兩岸科、國際科與國際科各股資料分別控管。</p>
           ${existing ? `<section class="account-delegation" data-delegation aria-label="休假代理">
@@ -1290,7 +1297,10 @@
               <p class="subtle mb-0">以臺灣時間計算，開始日與結束日均包含在內。</p>
               <label data-principal-picker hidden>被代理人<select class="form-select" name="proxyPrincipal"></select></label>
               <div data-proxy-picker>
-                <label>搜尋代理人<input class="form-control" type="search" name="proxySearch" placeholder="姓名、帳號、科別／股別或角色"></label>
+                <div class="delegation-filters">
+                  <label>組織群組<select class="form-select" name="proxyGroup"><option value="">全部組織</option>${organizationOptions()}</select></label>
+                  <label>搜尋代理人<input class="form-control" type="search" name="proxySearch" placeholder="輸入姓名或帳號"></label>
+                </div>
                 <p class="subtle my-2" role="status" data-proxy-count></p>
                 <div class="delegation-options" role="group" aria-label="可選的代理人" data-proxy-list></div>
               </div>
