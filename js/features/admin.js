@@ -644,8 +644,13 @@
       const log = auditLogs.find(l => l.eventId === button.dataset.auditDetail);
       const row = (label, value) => '<div class="audit-detail-field"><dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(String(value ?? '未記錄')) + '</dd></div>';
       const copyRow = (label, value) => '<div class="audit-detail-field"><dt>' + label + '</dt><dd><code>' + escapeHtml(value) + '</code><button type="button" class="btn btn-sm btn-outline-secondary" data-copy="' + escapeHtml(value) + '">複製</button></dd></div>';
+      const diffValue = value => Array.isArray(value)
+        ? '<ul class="audit-diff-lines">' + value.map(entry => '<li>' + escapeHtml(entry.text) +
+          '<small>' + escapeHtml(entry.period) + '</small></li>').join('') + '</ul>'
+        : '<p>' + escapeHtml(value) + '</p>';
       let detail = Object.entries(log.details || {}).filter(([key]) => !['修改前值', '修改後值'].includes(key)).map(([key, value]) => row(key, value)).join('');
-      if (log.details && '修改前值' in log.details) detail += '<div class="audit-diff"><div><span>修改前</span><p>' + escapeHtml(log.details['修改前值']) + '</p></div><div><span>修改後</span><p>' + escapeHtml(log.details['修改後值']) + '</p></div></div>';
+      if (log.details && '修改前值' in log.details) detail += '<div class="audit-diff"><div><span>修改前</span>' +
+        diffValue(log.details['修改前值']) + '</div><div><span>修改後</span>' + diffValue(log.details['修改後值']) + '</div></div>';
       byId('auditDetailContent').innerHTML = '<p class="audit-demo-note-"> </p><dl>' + row('時間', log.date + ' ' + log.time) + row('使用者／單位', log.user + '／' + log.unit) + row('事件類型', log.type) + row('操作', log.action) + row('對象', log.target) + row('結果', log.result) + copyRow('事件識別碼', log.eventId) + copyRow('追蹤識別碼', log.traceId) + '</dl><h4>事件內容</h4><dl>' + (detail || '<p class="subtle">此筆既有示範紀錄未記錄詳細內容。</p>') + '</dl>';
       drawer.showModal();
     });
@@ -1027,7 +1032,6 @@
         role: form.elements.role.value,
       });
       const periodDates = period => period.start + ' 至 ' + period.end;
-      const related = items => items.filter(period => period.sourceId === account.id || period.proxyIds.includes(account.id));
       const editorPrincipal = () => editingReceived ? getAccount(proxyPrincipal.value) : source();
       const periodId = () => Array.from(global.crypto.getRandomValues(new Uint32Array(4))).join('-');
       const person = id => {
@@ -1221,14 +1225,26 @@
       };
       renderSummaries();
 
-      const describe = items => items.map(period => periodDates(period) + '｜' + period.sourceId + ' → ' +
-        period.proxyIds.join('、') + '｜' + period.scopeIds.map(scopeLabel).join('、')).join('\n');
+      function describe(items, currentAccount) {
+        const find = id => id === account.id ? currentAccount : getAccount(id);
+        return items.flatMap(period => {
+          const proxyIds = period.sourceId === account.id ? period.proxyIds : period.proxyIds.filter(id => id === account.id);
+          if (!proxyIds.length) return [];
+          const principal = find(period.sourceId);
+          const unit = principal && (findOrganizationNode(saved, principal.orgId)?.name || principal.unit);
+          const name = principal?.name || period.sourceId;
+          return proxyIds.map(id => ({
+            text: (find(id)?.name || id) + '代理' + (unit ? unit + '的' : '') + name,
+            period: periodDates(period),
+          }));
+        });
+      }
       return {
         refresh() {
           if (!editor.hidden) renderDraftPreview();
           renderSummaries();
         },
-        prepare() {
+        prepare(nextAccount) {
           if (!editor.hidden && !applyPeriod()) return null;
           const sourceScope = new Set(readOwnScope({ ...source(), status: '啟用' }));
           const next = draft.map(period => {
@@ -1240,8 +1256,8 @@
           return {
             periods: next,
             changed: JSON.stringify(original) !== JSON.stringify(next),
-            before: describe(related(original)),
-            after: describe(related(next)),
+            before: describe(original, getAccount(account.id)),
+            after: describe(next, nextAccount),
           };
         },
       };
@@ -1329,7 +1345,7 @@
         const before = existing ? `${account.name}／${accountUnit(account)}／${account.role}` : '';
         const next = { ...(account || { id, lastLogin: '尚未登入', status: '啟用' }), name, orgId, unit, role };
         const nextAccounts = existing ? accounts.map(item => item.id === id ? next : item) : [...accounts, next];
-        const update = delegation?.prepare();
+        const update = delegation?.prepare(next);
         if (delegation && !update) return;
         const failure = saveAccountState(nextAccounts, update?.periods || periods);
         if (failure) { showError(failure); return; }
@@ -1338,8 +1354,8 @@
         if (update?.changed) {
           recordAccount('更新休假代理設定', next, next.name, {
             '帳號或設定對象': id,
-            '修改前值': update.before || '未設定',
-            '修改後值': update.after || '未設定',
+            '修改前值': update.before.length ? update.before : '未設定',
+            '修改後值': update.after.length ? update.after : '未設定',
           });
         }
         renderAccountTable();
