@@ -21,3 +21,72 @@
 
 .account-edit-footer { border-top: 1px solid var(--color-border-default, #dbe2ea); padding-top: 18px; margin-top: 4px; }
 .account-status-hint { margin: 0; font-size: var(--font-size-sm); }
+
+.account-delegation {
+  display: grid;
+  gap: 12px;
+  padding-block: 12px;
+  border-block: 1px solid var(--color-border-default);
+}
+
+.delegation-heading,
+.delegation-period,
+.delegation-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.delegation-heading h4 { margin: 0; }
+.delegation-periods,
+.delegation-preview ul { margin: 0; padding: 0; list-style: none; }
+.delegation-periods:empty { display: none; }
+.delegation-period { padding: 8px 0; }
+.delegation-period + .delegation-period { border-top: 1px solid var(--color-border-default); }
+.delegation-period strong,
+.delegation-period small { display: block; overflow-wrap: anywhere; }
+.delegation-period small,
+.delegation-option small { color: var(--color-text-secondary, var(--bs-secondary-color)); }
+.delegation-period details { margin-top: 6px; font-size: var(--font-size-sm); }
+.delegation-period summary { cursor: pointer; width: fit-content; }
+.delegation-period details p { margin: 4px 0 0; }
+
+.delegation-editor {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md, 8px);
+}
+
+.delegation-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.delegation-dates input { min-width: 0; }
+.delegation-options { max-height: 12rem; overflow-y: auto; }
+.account-form label.delegation-option {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px;
+  cursor: pointer;
+}
+.delegation-option + .delegation-option { border-top: 1px solid var(--color-border-default); }
+.delegation-option span { overflow-wrap: anywhere; }
+.delegation-preview {
+  padding: 12px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface-page);
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-sm);
+}
+.delegation-preview ul { display: grid; gap: 8px; margin-block: 8px; }
+.delegation-preview li strong, .delegation-preview li span { display: block; }
+.delegation-editor-actions { justify-content: flex-end; }
+
+@media (max-width: 420px) {
+  .delegation-dates { grid-template-columns: minmax(0, 1fr); }
+}

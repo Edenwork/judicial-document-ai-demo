@@ -371,7 +371,7 @@
   prepareAudit.sequence = 0;
   auditLogs.forEach(prepareAudit);
 
-  const accounts = [
+  const initialAccounts = [
     { id: "huang.jg", name: "黃建國", unit: "國兩司", orgId: "directorate", role: "司長", lastLogin: "今日 14:06", status: "啟用" },
     { id: "chen.ks", name: "陳國勝", unit: "國際科", orgId: "international", role: "科長", lastLogin: "今日 13:28", status: "啟用" },
     { id: "wang.xm", name: "王小明", unit: "國際科／亞洲股", orgId: "asia", role: "股長", lastLogin: "今日 09:12", status: "啟用" },
@@ -379,6 +379,11 @@
     { id: "hsu.mt", name: "徐美婷", unit: "國際科／美洲股", orgId: "americas", role: "承辦人", lastLogin: "登入失敗 5 次", status: "鎖定" },
     { id: "ho.zh", name: "何宗翰", unit: "兩岸科", orgId: "cross-strait", role: "承辦人", lastLogin: "2026/08/15", status: "停用" },
   ];
+  const accountRoles = ['司長', '科長', '股長', '承辦人', '系統管理員'];
+  const accountStatuses = ['啟用', '停用', '鎖定'];
+  const accountIdPattern = /^[A-Za-z0-9._-]+$/;
+  const periodDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+  const Delegation = App.accountDelegation;
 
   const initialOrganization = {
     id: "directorate",
@@ -478,7 +483,11 @@
     const accountTableBody = document.getElementById("accountTableBody");
     const organizationTree = document.getElementById("organizationTree");
     const key = "judicial-demo.organization.v1";
+    const accountKey = "judicial-demo.accounts.v1";
     const byId = id => document.getElementById(id);
+    let accounts = initialAccounts;
+    let periods = [];
+    let storedAccounts = null;
     let saved = initialOrganization;
     let originalValue = null;
     try {
@@ -492,15 +501,57 @@
           accounts.every(account => ids.has(account.orgId))) saved = tree;
       }
     } catch { /* Use the built-in demo when stored data is unavailable. */ }
+    try {
+      storedAccounts = localStorage.getItem(accountKey);
+      if (storedAccounts) {
+        const state = JSON.parse(storedAccounts);
+        if (Array.isArray(state.accounts) && Array.isArray(state.periods) && state.accounts.every(account =>
+          account && typeof account.id === 'string' && accountIdPattern.test(account.id) &&
+          ['name', 'unit', 'orgId', 'lastLogin'].every(field => typeof account[field] === 'string') &&
+          accountRoles.includes(account.role) && accountStatuses.includes(account.status))) {
+          accounts = state.accounts;
+          periods = state.periods.filter(period =>
+            period && typeof period.id === 'string' && typeof period.sourceId === 'string' &&
+            Array.isArray(period.proxyIds) && Array.isArray(period.scopeIds) &&
+            periodDatePattern.test(period.start) && periodDatePattern.test(period.end) && period.start <= period.end);
+        }
+      }
+    } catch { /* Use built-in accounts if no saved state can be read. */ }
     let organization = saved;
     let editing = false;
     let dirty = false;
     let nameMode = "";
     function accountUnit(account) {
-      return findOrganizationPath(saved, account.orgId).slice(-account.unit.split("／").length)
-        .map(node => node.name).join("／");
+      return findOrganizationPath(saved, account.orgId)?.slice(-account.unit.split("／").length)
+        .map(node => node.name).join("／") || account.unit;
+    }
+    const getAccount = id => accounts.find(account => account.id === id);
+    function readOwnScope(account) {
+      if (account?.status !== '啟用' || account.role === '系統管理員') return [];
+      const node = findOrganizationNode(saved, account.orgId);
+      return node ? flattenOrganization(node).map(item => item.id) : [];
+    }
+    function scopeLabel(id) {
+      const path = findOrganizationPath(saved, id);
+      return path?.slice(path.length > 1 ? 1 : 0).map(node => node.name).join('／') || id;
+    }
+    function saveAccountState(nextAccounts, nextPeriods) {
+      try {
+        if (localStorage.getItem(accountKey) !== storedAccounts || localStorage.getItem(key) !== originalValue) {
+          return '另一個分頁已更新帳號或組織階層，請重新載入後再儲存。';
+        }
+        const value = JSON.stringify({ accounts: nextAccounts, periods: nextPeriods });
+        localStorage.setItem(accountKey, value);
+        storedAccounts = value;
+        accounts = nextAccounts;
+        periods = nextPeriods;
+        return '';
+      } catch {
+        return '瀏覽器無法儲存帳號設定，請確認瀏覽器允許儲存網站資料。';
+      }
     }
     let selectedOrganizationId = "asia";
+    let scopeAccountId = null;
     let currentAuditPage = 1;
     let auditSortKey = 'time';
     let auditSortDirection = 'descending';
@@ -649,15 +700,14 @@
       document.getElementById("accountResultCount").textContent = filteredAccounts.length + " 筆";
       document.getElementById("accountEmpty").hidden = filteredAccounts.length > 0;
       accountTableBody.innerHTML = filteredAccounts.map(function (account) {
-        return '<tr data-account-id="' + account.id + '"><td><div class="account-user"><span class="account-avatar">' +
+        return '<tr data-account-id="' + escapeHtml(account.id) + '"><td><div class="account-user"><span class="account-avatar">' +
           escapeHtml(account.name.slice(0, 1)) + '</span><div class="account-identity"><strong>' + escapeHtml(account.name) +
           "</strong><span>" + escapeHtml(account.id) + "</span></div></div></td><td>" + escapeHtml(accountUnit(account)) + "</td><td>" +
           escapeHtml(account.role) + "</td><td>" + escapeHtml(account.lastLogin) + '</td><td><span class="badge-status ' +
           getStatusClass(account.status) + '">' + escapeHtml(account.status) + '</span></td><td><div class="account-actions">' +
           '<button class="icon-btn edit-account" type="button" aria-label="編輯 ' +
           escapeHtml(account.name) + '"><i data-lucide="pencil"></i></button>' +
-          '<button class="btn btn-sm btn-outline-secondary account-scope" data-org-id="' + account.orgId +
-          '" type="button">查看權限</button></div></td></tr>';
+          '<button class="btn btn-sm btn-outline-secondary account-scope" type="button">查看權限</button></div></td></tr>';
       }).join("");
       App.renderIcons();
     }
@@ -671,6 +721,25 @@
     }
 
     function renderScopePreview() {
+      const account = getAccount(scopeAccountId);
+      if (account) {
+        const { own, extra } = Delegation.effectiveScope(account, accounts, periods, readOwnScope);
+        const visibleIds = new Set([...own, ...extra]);
+        const blocked = flattenOrganization(saved).map(node => node.id).filter(id => !visibleIds.has(id));
+        function scopeGroup(title, ids, emptyMessage, blocked = false) {
+          const chipClass = blocked ? 'scope-chip scope-chip--blocked' : 'scope-chip';
+          const chips = ids.map(id => '<span class="' + chipClass + '">' + escapeHtml(scopeLabel(id)) + '</span>').join('');
+          return '<div class="scope-group"><h4>' + title + '</h4><div class="scope-chips">' +
+            (chips || '<span class="subtle">' + emptyMessage + '</span>') + '</div></div>';
+        }
+        byId('scopePreview').innerHTML = '<div class="scope-selected"><small>目前檢視的帳號</small><strong>' +
+          escapeHtml(account.name) + '</strong><span>' + escapeHtml(accountUnit(account) + '｜' + account.role) + '</span></div>' +
+          scopeGroup('原有查閱範圍', own, '無原有查閱範圍') +
+          scopeGroup('休假代理加開的查閱範圍', extra, '目前沒有額外開放的資料') +
+          scopeGroup('不可查閱範圍', blocked, '無其他限制', true) +
+          '<p class="subtle mb-0">此處預覽示範帳號的查閱範圍。</p>';
+        return;
+      }
       const selectedNode = findOrganizationNode(organization, selectedOrganizationId);
       const path = findOrganizationPath(organization, selectedOrganizationId) || [];
       const visibleNodes = flattenOrganization(selectedNode, []);
@@ -691,8 +760,9 @@
       App.renderIcons();
     }
 
-    function selectOrganization(nodeId) {
-      selectedOrganizationId = nodeId;
+    function selectOrganization(nodeId, accountId = null) {
+      selectedOrganizationId = findOrganizationNode(organization, nodeId) ? nodeId : organization.id;
+      scopeAccountId = accountId;
       organizationTree.innerHTML = "<ul>" + renderOrganizationBranch(organization) + "</ul>";
       renderScopePreview();
       if (editing) updateEditor();
@@ -772,8 +842,8 @@
     };
     byId("orgSave").onclick = () => {
       try {
-        if (localStorage.getItem(key) !== originalValue) {
-          byId("orgStatus").textContent = "另一個分頁已更新組織階層，請重新載入後再編輯。";
+        if (localStorage.getItem(key) !== originalValue || localStorage.getItem(accountKey) !== storedAccounts) {
+          byId("orgStatus").textContent = "另一個分頁已更新帳號或組織階層，請重新載入後再編輯。";
           return;
         }
         const value = JSON.stringify(organization);
@@ -808,13 +878,13 @@
     });
 
     accountTableBody.addEventListener("click", function (event) {
-      const scopeButton = event.target.closest(".account-scope");
-      const editButton = event.target.closest(".edit-account");
-      if (scopeButton) {
+      const account = getAccount(event.target.closest('tr')?.dataset.accountId);
+      if (!account) return;
+      if (event.target.closest(".account-scope")) {
         activateAdminTab("permission-rules");
-        selectOrganization(scopeButton.dataset.orgId);
+        selectOrganization(account.orgId, account.id);
       }
-      if (editButton) openAccount(accounts.find(a => a.id === editButton.closest('tr').dataset.accountId));
+      if (event.target.closest(".edit-account")) openAccount(account);
     });
 
     organizationTree.addEventListener("click", function (event) {
@@ -891,28 +961,252 @@
       App.showToast('密碼變更流程示範完成，已加入示範日誌；未變更真實密碼。');
     });
 
+    function setupDelegationEditor(form, account) {
+      const section = form.querySelector('[data-delegation]');
+      const outgoing = section.querySelector('[data-outgoing]');
+      const incoming = section.querySelector('[data-incoming]');
+      const add = section.querySelector('[data-add-period]');
+      const editor = section.querySelector('[data-period-editor]');
+      const list = editor.querySelector('[data-proxy-list]');
+      const preview = editor.querySelector('[data-period-preview]');
+      const error = editor.querySelector('[data-period-error]');
+      const { proxySearch, proxyStart, proxyEnd } = form.elements;
+      const original = periods.filter(period => period.sourceId === account.id);
+      let draft = original.slice();
+      let editingId = null;
+      let selected = new Set();
+
+      const source = () => ({
+        ...getAccount(account.id),
+        orgId: form.elements.organization.value,
+        role: form.elements.role.value,
+      });
+      const periodDates = period => period.start + ' 至 ' + period.end;
+      const person = id => {
+        const proxy = getAccount(id);
+        return proxy ? escapeHtml(proxy.name + '（' + accountUnit(proxy) + '／' + proxy.role + '）') : escapeHtml(id);
+      };
+      const addedScope = (ids, proxy) => {
+        const own = readOwnScope(proxy);
+        const extra = ids.filter(id => !own.includes(id));
+        return extra.length ? extra.map(id => escapeHtml(scopeLabel(id))).join('、') : '沒有額外加開的資料';
+      };
+
+      function renderSummaries() {
+        const today = Delegation.today();
+        add.textContent = draft.length ? '新增代理期間' : '設定代理';
+        section.querySelector('[data-delegation-dirty]').hidden = JSON.stringify(original) === JSON.stringify(draft);
+        outgoing.innerHTML = draft.map(period => {
+          const states = new Set(period.proxyIds.map(id => Delegation.status(period, source(), getAccount(id), today)));
+          const state = states.size === 1 ? [...states][0] : '部分暫停';
+          const canEdit = period.end >= today;
+          return `<li class="delegation-period">
+            <div><strong>由 ${period.proxyIds.map(id => escapeHtml(getAccount(id)?.name || id)).join('、')} 代理</strong>
+              <small>${escapeHtml(periodDates(period))} · ${state}</small></div>
+            ${canEdit ? `<button class="btn btn-sm btn-outline-secondary" type="button" data-edit-period="${escapeHtml(period.id)}" aria-label="編輯代理期間 ${escapeHtml(periodDates(period))}" ${editor.hidden ? '' : 'disabled'}>編輯代理</button>` : ''}
+          </li>`;
+        }).join('');
+        const received = periods.filter(period => period.proxyIds.includes(account.id));
+        incoming.hidden = !received.length;
+        incoming.innerHTML = received.map(period => {
+          const principal = getAccount(period.sourceId);
+          const state = Delegation.status(period, principal, source(), today);
+          const scope = Delegation.approvedScope(period, principal, readOwnScope);
+          return `<li class="delegation-period">
+            <div><strong>此帳號代理 ${escapeHtml(principal?.name || period.sourceId)}</strong>
+              <small>${escapeHtml(periodDates(period))} · ${state}</small>
+              <details><summary>檢視代理設定</summary>
+                <p class="subtle">被代理人 ${person(period.sourceId)}</p>
+                ${state === '生效中' || state === '尚未生效' ? '<p class="subtle">此筆代理可額外查閱 ' + addedScope(scope, source()) + '</p>' : ''}
+              </details></div>
+          </li>`;
+        }).join('');
+      }
+
+      function renderCandidates() {
+        const query = proxySearch.value.trim().toLowerCase().split(/\s+/);
+        const candidates = accounts.filter(proxy => {
+          const label = [proxy.id, proxy.name, accountUnit(proxy), proxy.role].join(' ').toLowerCase();
+          return proxy.id !== account.id && (proxy.status === '啟用' || selected.has(proxy.id)) &&
+            query.every(word => label.includes(word));
+        });
+        list.innerHTML = candidates.map(proxy => `<label class="delegation-option">
+          <input class="form-check-input" type="checkbox" value="${escapeHtml(proxy.id)}" ${selected.has(proxy.id) ? 'checked' : ''}>
+          <span><strong>${escapeHtml(proxy.name)}</strong> <small>${escapeHtml(accountUnit(proxy) + '｜' + proxy.role)}${proxy.status === '啟用' ? '' : ' · ' + proxy.status}</small></span>
+        </label>`).join('') || '<p class="subtle mb-0">沒有符合的代理人。</p>';
+      }
+
+      function renderDraftPreview() {
+        const ids = readOwnScope(source());
+        editor.querySelector('[data-proxy-count]').textContent = '已選 ' + selected.size + ' 人';
+        preview.hidden = !selected.size;
+        preview.querySelector('ul').innerHTML = [...selected].map(id =>
+          '<li><strong>' + person(id) + '</strong><span>' + addedScope(ids, getAccount(id)) + '</span></li>').join('');
+      }
+
+      function closeEditor(focus) {
+        editor.hidden = true;
+        add.hidden = false;
+        outgoing.querySelectorAll('button').forEach(button => { button.disabled = false; });
+        if (focus) add.focus();
+      }
+
+      function openEditor(period) {
+        editingId = period?.id ?? null;
+        selected = new Set(period?.proxyIds);
+        proxySearch.value = '';
+        proxyStart.value = period?.start || Delegation.today();
+        proxyEnd.value = period?.end || '';
+        error.hidden = true;
+        add.hidden = true;
+        editor.querySelector('[data-remove-period]').hidden = !period;
+        outgoing.querySelectorAll('button').forEach(button => { button.disabled = true; });
+        editor.hidden = false;
+        renderCandidates();
+        renderDraftPreview();
+        proxySearch.focus();
+      }
+
+      function applyPeriod() {
+        const start = proxyStart.value;
+        const end = proxyEnd.value;
+        const scopeIds = readOwnScope(source());
+        let message = '';
+        let field;
+        if (!selected.size || [...selected].some(id => getAccount(id)?.status !== '啟用')) {
+          message = '請至少選擇一位啟用中的代理人，並移除無法使用的帳號。';
+          field = proxySearch;
+        } else if (!periodDatePattern.test(start) || !periodDatePattern.test(end) || end < start || end < Delegation.today()) {
+          message = '請填寫有效的代理期間，結束日須為今天或之後，且不得早於開始日。';
+          field = start ? proxyEnd : proxyStart;
+        } else if (!scopeIds.length) {
+          message = '此帳號目前沒有可提供代理查閱的資料範圍。請確認組織、角色與帳號狀態。';
+        }
+        if (message) {
+          error.textContent = message;
+          error.hidden = false;
+          field?.focus();
+          return false;
+        }
+        const id = editingId || Array.from(global.crypto.getRandomValues(new Uint32Array(4))).join('-');
+        const period = { id, sourceId: account.id, proxyIds: [...selected], start, end, scopeIds };
+        draft = editingId ? draft.map(item => item.id === editingId ? period : item) : [...draft, period];
+        renderSummaries();
+        closeEditor(true);
+        return true;
+      }
+
+      add.onclick = () => openEditor();
+      outgoing.onclick = event => {
+        const id = event.target.closest('[data-edit-period]')?.dataset.editPeriod;
+        if (id) openEditor(draft.find(period => period.id === id));
+      };
+      proxySearch.oninput = renderCandidates;
+      proxySearch.onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
+      list.onchange = event => {
+        const checkbox = event.target;
+        if (checkbox.checked) {
+          selected.add(checkbox.value);
+        } else {
+          selected.delete(checkbox.value);
+          if (getAccount(checkbox.value)?.status !== '啟用') renderCandidates();
+        }
+        error.hidden = true;
+        renderDraftPreview();
+      };
+      form.elements.organization.addEventListener('change', renderDraftPreview);
+      form.elements.role.addEventListener('change', renderDraftPreview);
+      editor.querySelector('[data-apply-period]').onclick = applyPeriod;
+      editor.querySelector('[data-cancel-period]').onclick = () => closeEditor(true);
+      editor.querySelector('[data-remove-period]').onclick = () => {
+        draft = draft.filter(period => period.id !== editingId);
+        renderSummaries();
+        closeEditor(true);
+      };
+      renderSummaries();
+
+      const describe = items => items.map(period => periodDates(period) + '｜' +
+        period.proxyIds.join('、') + '｜' + period.scopeIds.map(scopeLabel).join('、')).join('\n');
+      return {
+        refresh() {
+          if (!editor.hidden) renderDraftPreview();
+          renderSummaries();
+        },
+        prepare() {
+          if (!editor.hidden && !applyPeriod()) return null;
+          const sourceScope = new Set(readOwnScope({ ...source(), status: '啟用' }));
+          const next = draft.map(period => {
+            // 以原核准節點為上限，組織或角色調整只會縮小既有授權。
+            if (period.end < Delegation.today()) return period;
+            const scopeIds = period.scopeIds.filter(id => sourceScope.has(id));
+            return { ...period, scopeIds };
+          });
+          return {
+            periods: [...periods.filter(period => period.sourceId !== account.id), ...next],
+            changed: JSON.stringify(original) !== JSON.stringify(next),
+            before: describe(original),
+            after: describe(next),
+          };
+        },
+      };
+    }
+
     function openAccount(account) {
       const existing = Boolean(account);
-      const roles = ['司長', '科長', '股長', '承辦人', '系統管理員'];
       const options = flattenOrganization(saved).map(n => {
         const path = findOrganizationPath(saved, n.id).map(x => x.name).join('／');
         return `<option value="${escapeHtml(n.id)}" ${account?.orgId === n.id ? 'selected' : ''}>${escapeHtml(path)}</option>`;
       }).join('');
       const d = Security.modal(existing ? '編輯帳號' : '新增帳號', `
         <form class="account-form">
-          <label>帳號<input class="form-control" name="accountId" required maxlength="80" pattern="[A-Za-z0-9._-]+" title="限英文字母、數字、點、底線及連字號" value="${escapeHtml(account?.id || '')}" ${existing ? 'readonly' : ''}></label>
+          <label>帳號<input class="form-control" name="accountId" required maxlength="80" pattern="[A-Za-z0-9._\\-]+" title="限英文字母、數字、點、底線及連字號" value="${escapeHtml(account?.id || '')}" ${existing ? 'readonly' : ''}></label>
           <label>姓名<input class="form-control" name="fullName" required maxlength="60" value="${escapeHtml(account?.name || '')}"></label>
           <label>所屬組織（科別／股別）<select class="form-select" name="organization" required><option value="">請選擇</option>${options}</select></label>
-          <label>角色／職位<select class="form-select" name="role" required><option value="">請選擇</option>${roles.map(r => `<option ${account?.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-          <p class="subtle">資料查閱範圍依組織節點及角色設定；兩岸科、國際科與國際科各股資料分別控管。</p>
+          <label>角色／職位<select class="form-select" name="role" required><option value="">請選擇</option>${accountRoles.map(r => `<option ${account?.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+          <p class="subtle mb-0">資料查閱範圍依組織節點及角色設定；兩岸科、國際科與國際科各股資料分別控管。</p>
+          ${existing ? `<section class="account-delegation" data-delegation aria-label="休假代理">
+            <div class="delegation-heading"><h4>休假代理</h4><button class="btn btn-sm btn-outline-primary" type="button" data-add-period aria-controls="accountPeriodEditor">設定代理</button></div>
+            <ul class="delegation-periods" data-outgoing></ul>
+            <ul class="delegation-periods" data-incoming hidden></ul>
+            <p class="subtle mb-0" data-delegation-dirty role="status" hidden>代理設定有變更，請儲存帳號。</p>
+            <fieldset class="delegation-editor" id="accountPeriodEditor" data-period-editor hidden>
+              <legend class="visually-hidden">編輯代理期間</legend>
+              <div class="delegation-dates">
+                <label>開始日<input class="form-control" type="date" name="proxyStart"></label>
+                <label>結束日<input class="form-control" type="date" name="proxyEnd"></label>
+              </div>
+              <p class="subtle mb-0">以臺灣時間計算，開始日與結束日均包含在內。</p>
+              <div>
+                <label>搜尋代理人<input class="form-control" type="search" name="proxySearch" placeholder="姓名、帳號、科別／股別或角色"></label>
+                <p class="subtle my-2" role="status" data-proxy-count></p>
+                <div class="delegation-options" role="group" aria-label="可選的代理人" data-proxy-list></div>
+              </div>
+              <div class="delegation-preview" data-period-preview hidden>
+                <strong>每位代理人額外可查閱的範圍</strong>
+                <ul></ul>
+                <p class="subtle mb-0">代理只加開查閱。儲存帳號後，將依所選期間生效。</p>
+              </div>
+              <p class="account-error" role="alert" data-period-error hidden></p>
+              <div class="delegation-editor-actions">
+                <button class="btn btn-sm btn-outline-danger me-auto" type="button" data-remove-period hidden>移除此期間</button>
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-cancel-period>取消編輯</button>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-apply-period>套用此期間</button>
+              </div>
+            </fieldset>
+          </section>` : ''}
           <label>帳號狀態<input class="form-control" data-status readonly value="${escapeHtml(account?.status || '啟用')}"></label>
           ${existing ? '<div class="account-tool-buttons" data-tools></div><p class="subtle account-status-hint">狀態操作確認後立即生效，不會儲存尚未送出的資料修改。</p>' : ''}
           ${!existing ? '<p class="account-demo-note">新增後由正式服務提供初始密碼，首次登入強制變更。本示範不產生或寄送密碼。</p>' : ''}
-          <p class="account-error" role="alert" hidden></p>
+          <p class="account-error" role="alert" data-account-error hidden></p>
           <div class="account-dialog-actions account-edit-footer"><button class="btn btn-outline-secondary" type="button" data-cancel>取消</button><button class="btn btn-primary" type="submit">${existing ? '儲存' : '新增帳號'}</button></div>
         </form>`);
       const form = d.querySelector('form');
-      const error = d.querySelector('[role=alert]');
+      const error = d.querySelector('[data-account-error]');
+      const delegation = existing ? setupDelegationEditor(form, account) : null;
+      function showError(message) {
+        error.textContent = message;
+        error.hidden = !message;
+      }
       function updateTools() {
         if (!account) return;
         d.querySelector('[data-status]').value = account.status;
@@ -924,19 +1218,37 @@
       updateTools();
       form.addEventListener('submit', e => {
         e.preventDefault();
+        showError('');
         const id = form.elements.accountId.value.trim();
         const name = form.elements.fullName.value.trim();
-        if (!name || (!existing && accounts.some(a => a.id.toLowerCase() === id.toLowerCase()))) {
-          error.textContent = !name ? '請填寫姓名。' : '帳號已存在，請使用其他帳號。'; error.hidden = false; return;
+        const validId = accountIdPattern.test(id);
+        if (!name || !validId || (!existing && accounts.some(a => a.id.toLowerCase() === id.toLowerCase()))) {
+          showError(!name ? '請填寫姓名。' : !validId ? '帳號限用英文字母、數字、點、底線及連字號。' : '帳號已存在，請使用其他帳號。');
+          return;
         }
         const orgId = form.elements.organization.value;
         const unit = findOrganizationPath(saved, orgId).map(n => n.name).join('／');
         const role = form.elements.role.value;
         const before = existing ? `${account.name}／${accountUnit(account)}／${account.role}` : '';
-        if (!existing) { account = { id, lastLogin: '尚未登入', status: '啟用' }; accounts.push(account); }
-        Object.assign(account, { name, orgId, unit, role });
-        recordAccount(existing ? '修改帳號' : '新增帳號', account, `${before ? '修改前：' + before + '；修改後：' : ''}${name}／${unit}／${role}`);
-        renderAccountTable(); d.close(); App.showToast(existing ? '帳號資料已更新。' : '已新增示範帳號，首次登入須變更預設密碼。');
+        const next = { ...(account || { id, lastLogin: '尚未登入', status: '啟用' }), name, orgId, unit, role };
+        const nextAccounts = existing ? accounts.map(item => item.id === id ? next : item) : [...accounts, next];
+        const update = delegation?.prepare();
+        if (delegation && !update) return;
+        const failure = saveAccountState(nextAccounts, update?.periods || periods);
+        if (failure) { showError(failure); return; }
+        const after = `${name}／${unit}／${role}`;
+        if (before !== after) recordAccount(existing ? '修改帳號' : '新增帳號', next, `${before ? '修改前：' + before + '；修改後：' : ''}${after}`);
+        if (update?.changed) {
+          recordAccount('更新休假代理設定', next, next.name, {
+            '帳號或設定對象': id,
+            '修改前值': update.before || '未設定',
+            '修改後值': update.after || '未設定',
+          });
+        }
+        renderAccountTable();
+        renderScopePreview();
+        d.close();
+        App.showToast(update?.changed ? '休假代理設定已儲存。' : existing ? '帳號資料已更新。' : '已新增示範帳號，首次登入須變更預設密碼。');
       });
       d.addEventListener('click', e => {
         const action = e.target.closest('[data-operation]')?.dataset.operation;
@@ -952,8 +1264,16 @@
         const message = action === '停用' ? '停用後，該使用者將無法登入系統。' : action === '鎖定' ? '鎖定後，該使用者將無法登入，需經解除鎖定。' : '確認後，該帳號將恢復啟用狀態。';
         const confirm = Security.modal('確認' + action + '帳號？', `<p>帳號：<strong>${escapeHtml(account.name)}（${escapeHtml(account.id)}）</strong></p><p class="${danger ? 'account-danger-note' : ''}">${message}</p><div class="account-dialog-actions"><button class="btn btn-outline-secondary" type="button" data-cancel autofocus>取消</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" type="button" data-confirm>確認${action}</button></div>`);
         confirm.querySelector('[data-confirm]').onclick = () => {
-          account.status = action === '解鎖' ? '啟用' : action;
-          recordAccount(action + '帳號', account); renderAccountTable(); updateTools(); confirm.close();
+          const status = action === '解鎖' ? '啟用' : action;
+          const failure = saveAccountState(accounts.map(item => item.id === account.id ? { ...item, status } : item), periods);
+          if (failure) { confirm.close(); showError(failure); return; }
+          account = getAccount(account.id);
+          recordAccount(action + '帳號', account);
+          renderAccountTable();
+          renderScopePreview();
+          updateTools();
+          delegation.refresh();
+          confirm.close();
           App.showToast('帳號已' + action + '（示範）。');
         };
       });
@@ -972,5 +1292,11 @@
     renderAuditTable();
     renderAccountTable();
     selectOrganization(selectedOrganizationId);
+    let previewDate = Delegation.today();
+    global.setInterval(() => {
+      const date = Delegation.today();
+      if (date !== previewDate && scopeAccountId) renderScopePreview();
+      previewDate = date;
+    }, 60_000);
   };
 })(window);
