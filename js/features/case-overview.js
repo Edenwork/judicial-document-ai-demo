@@ -17,7 +17,7 @@
   const formatNumber = new Intl.NumberFormat("zh-TW");
   const formatPercent = new Intl.NumberFormat("zh-TW", { style: "percent", maximumFractionDigits: 1 });
 
-  // 每列為上傳日期、函／簽／稿／其他的上傳件數，以及這批目前已歸檔的件數。
+  // 每列為上傳日期、函／簽／稿／其他的上傳件數，以及這批目前已建檔清單的件數。
   const demoBatches = [
     ["2025-12-19", [12, 6, 3, 4], 21],
     ["2026-09-10", [14, 5, 4, 5], 26],
@@ -36,7 +36,7 @@
   });
   const latestDate = demoBatches.at(-1)[0];
 
-  // 圖譜示範快照為截至當日的去重總數，與文件歸檔各自統計。
+  // 圖譜示範快照為截至當日的去重總數，與文件建檔清單各自統計。
   const graphSnapshots = [
     { date: "2025-12-22", main: 5, child: 17, entities: [8, 4, 3, 2], confirmed: 20, belongs: 17 },
     { date: "2026-09-14", main: 11, child: 37, entities: [16, 9, 6, 4], confirmed: 45, belongs: 37 },
@@ -185,7 +185,7 @@
       element("upload-count").textContent = uploadDisplay;
       element("archive-count").textContent = archiveDisplay;
       element("status").textContent = periodLabel + "，上傳 " + uploadDisplay
-        + " 份，已歸檔 " + archiveDisplay + " 份。";
+        + " 份，已建檔 " + archiveDisplay + " 份。";
       const kindCounts = new Map();
       uploaded.forEach(function (file) {
         kindCounts.set(file.kind, (kindCounts.get(file.kind) || 0) + 1);
@@ -210,8 +210,8 @@
           {
             title: "文件統計",
             period: periodLabel + " · 示範資料",
-            totals: [["上傳文件數（份）", uploaded.length], ["歸檔文件數（份）", archiveCount]],
-            note: "歸檔文件數以所選期間上傳且已歸檔的文件計算。",
+            totals: [["上傳文件數（份）", uploaded.length], ["建檔文件數（份）", archiveCount]],
+            note: "建檔清單文件數以所選期間上傳且已建檔的文件計算。",
           },
           { title: "上傳文件類型分布", table: distributionTable(kinds, documentCounts, "份") },
           {
