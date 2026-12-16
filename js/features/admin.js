@@ -374,7 +374,7 @@
   const initialAccounts = [
     { id: "huang.jg", name: "黃建國", unit: "國兩司", orgId: "directorate", role: "司長", lastLogin: "2026/08/20", status: "啟用" },
     { id: "chen.ks", name: "陳國勝", unit: "國際科", orgId: "international", role: "科長", lastLogin: "2026/08/20", status: "啟用" },
-    { id: "wang.xm", name: "王小明", unit: "國際科／亞洲股", orgId: "asia", role: "股長", lastLogin: "2026/08/20", status: "啟用" },
+    { id: "wang.xm", name: "王小明", email: global.DemoCredentials.defaultEmail("wang.xm"), unit: "國際科／亞洲股", orgId: "asia", role: "股長", lastLogin: "2026/08/20", status: "啟用" },
     { id: "lin.se", name: "林淑恩", unit: "亞洲股／東南亞", orgId: "southeast-asia", role: "承辦人", lastLogin: "2026/08/19", status: "啟用" },
     { id: "hsu.mt", name: "徐美婷", unit: "國際科／美洲股", orgId: "americas", role: "承辦人", lastLogin: "—", status: "鎖定" },
     { id: "ho.zh", name: "何宗翰", unit: "兩岸科", orgId: "cross-strait", role: "承辦人", lastLogin: "2026/08/15", status: "停用" },
@@ -483,7 +483,7 @@
     const accountTableBody = document.getElementById("accountTableBody");
     const organizationTree = document.getElementById("organizationTree");
     const key = "judicial-demo.organization.v1";
-    const accountKey = "judicial-demo.accounts.v1";
+    const accountKey = global.DemoCredentials.accountsKey;
     const byId = id => document.getElementById(id);
     let accounts = initialAccounts;
     let periods = [];
@@ -510,9 +510,12 @@
           ['name', 'unit', 'orgId', 'lastLogin'].every(field => typeof account[field] === 'string') &&
           accountRoles.includes(account.role) && accountStatuses.includes(account.status))) {
           accounts = state.accounts.map(account => {
-            if (!/^(今日|昨日|登入失敗)/.test(account.lastLogin)) return account;
             const seed = initialAccounts.find(item => item.id === account.id);
-            return { ...account, lastLogin: seed?.lastLogin || '—' };
+            return {
+              ...account,
+              email: typeof account.email === 'string' ? account.email : seed?.email || '',
+              lastLogin: /^(今日|昨日|登入失敗)/.test(account.lastLogin) ? seed?.lastLogin || '—' : account.lastLogin,
+            };
           });
           periods = state.periods.filter(period =>
             period && typeof period.id === 'string' && typeof period.sourceId === 'string' &&
@@ -1309,6 +1312,7 @@
         <form class="account-form">
           <label>帳號<input class="form-control" name="accountId" required maxlength="80" pattern="[A-Za-z0-9._\\-]+" title="限英文字母、數字、點、底線及連字號" value="${escapeHtml(account?.id || '')}" ${existing ? 'readonly' : ''}></label>
           <label>姓名<input class="form-control" name="fullName" required maxlength="60" value="${escapeHtml(account?.name || '')}"></label>
+          <label>Email<input class="form-control" type="email" name="email" autocomplete="email" maxlength="254" value="${escapeHtml(account?.email || '')}" ${!existing || account.email ? 'required' : ''}></label>
           <label>所屬組織（科別／股別）<select class="form-select" name="organization" required><option value="">請選擇</option>${organizationOptions(account?.orgId)}</select></label>
           <label>角色／職位<select class="form-select" name="role" required><option value="">請選擇</option>${accountRoles.map(r => `<option ${account?.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
           <p class="subtle mb-0">資料查閱範圍依組織節點及角色設定；兩岸科、國際科與國際科各股資料分別控管。</p>
@@ -1382,14 +1386,17 @@
         const unit = findOrganizationPath(saved, orgId).map(n => n.name).join('／');
         const role = form.elements.role.value;
         const before = existing ? `${account.name}／${accountUnit(account)}／${account.role}` : '';
-        const next = { ...(account || { id, lastLogin: '尚未登入', status: '啟用' }), name, orgId, unit, role };
+        const email = form.elements.email.value.trim();
+        const next = { ...(account || { id, lastLogin: '尚未登入', status: '啟用' }), name, email, orgId, unit, role };
         const nextAccounts = existing ? accounts.map(item => item.id === id ? next : item) : [...accounts, next];
         const update = delegation?.prepare(next);
         if (delegation && !update) return;
         const failure = saveAccountState(nextAccounts, update?.periods || periods);
         if (failure) { showError(failure); return; }
         const after = `${name}／${unit}／${role}`;
-        if (before !== after) recordAccount(existing ? '修改帳號' : '新增帳號', next, `${before ? '修改前：' + before + '；修改後：' : ''}${after}`);
+        if (before !== after || (account?.email || '') !== email) {
+          recordAccount(existing ? '修改帳號' : '新增帳號', next, `${before ? '修改前：' + before + '；修改後：' : ''}${after}${existing && (account.email || '') !== email ? '；Email 已更新' : ''}`);
+        }
         if (update?.changed) {
           recordAccount('更新休假代理設定', next, next.name, {
             '帳號或設定對象': id,

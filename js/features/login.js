@@ -10,6 +10,8 @@
   const forgotButton = document.getElementById("forgotPassword");
   const credentials = global.DemoCredentials;
   const loginButtonContent = loginButton.innerHTML;
+  let resetRequestDialog;
+  let resetDialog;
 
   function renderIcons() {
     if (global.lucide) global.lucide.createIcons();
@@ -30,14 +32,35 @@
   });
 
   forgotButton.addEventListener("click", function () {
-    global.AccountSecurity.password("forgot", accountInput.value.trim(), id => {
+    resetRequestDialog = global.AccountSecurity.resetRequest(accountInput.value.trim());
+  });
+
+  function openResetLink() {
+    if (!global.location.hash.startsWith("#reset=")) return;
+    const token = global.location.hash.slice("#reset=".length);
+    let account = null;
+    try {
+      if (/^[a-f0-9]{64}$/.test(token)) account = credentials.resolveReset(token);
+    } catch { /* The Demo link requires browser storage. */ }
+    resetRequestDialog?.close();
+    resetDialog?.close();
+    if (!account) {
+      showMessage("重設連結已失效，請從「忘記密碼」重新寄送。");
+      return;
+    }
+    loginMessage.hidden = true;
+    resetDialog = global.AccountSecurity.password("reset", account, id => {
       accountInput.value = id;
       passwordInput.value = "";
+      passwordInput.classList.remove("is-invalid");
       form.classList.remove("was-validated");
+      global.history.replaceState(null, "", global.location.pathname + global.location.search);
       showMessage("示範密碼已重設，請使用新密碼登入。");
-      passwordInput.focus();
-    }, { manageCredential: true });
-  });
+    }, { manageCredential: true, resetToken: token });
+  }
+
+  global.addEventListener("hashchange", openResetLink);
+  openResetLink();
 
   function restoreLoginButton() {
     loginButton.disabled = false;
@@ -73,11 +96,7 @@
     const account = enteredAccount.toLowerCase() === credentials.account ? credentials.account : enteredAccount;
     const password = passwordInput.value;
     try {
-      if (account !== credentials.account) {
-        enterDemo(account);
-        return;
-      }
-      const result = await credentials.authenticate(account, password);
+      const result = await credentials.authenticate(account.toLowerCase(), password);
       if (!result) {
         passwordInput.classList.add("is-invalid");
         showMessage("密碼不正確，可使用「忘記密碼」重設示範密碼。");
