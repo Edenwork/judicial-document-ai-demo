@@ -372,43 +372,13 @@
   auditLogs.forEach(prepareAudit);
 
   const initialAccounts = global.DemoCredentials.initialAccounts;
-  const accountRoles = ['司長', '科長', '股長', '承辦人', '系統管理員'];
   const accountStatuses = ['啟用', '停用', '鎖定'];
   const accountIdPattern = /^[A-Za-z0-9._-]+$/;
   const periodDatePattern = /^\d{4}-\d{2}-\d{2}$/;
   const Delegation = App.accountDelegation;
 
-  const initialOrganization = {
-    id: "directorate",
-    name: "國兩司",
-    children: [
-      { id: "cross-strait", name: "兩岸科", children: [] },
-      {
-        id: "international",
-        name: "國際科",
-        children: [
-          {
-            id: "asia",
-            name: "亞洲股",
-            children: [
-              { id: "north-asia", name: "北亞", children: [] },
-              {
-                id: "southeast-asia",
-                name: "東南亞",
-                children: [
-                  { id: "criminal", name: "刑事案件", children: [] },
-                  { id: "civil", name: "民事案件", children: [] },
-                ],
-              },
-              { id: "central-asia", name: "中亞", children: [] },
-            ],
-          },
-          { id: "europe", name: "歐洲股", children: [] },
-          { id: "americas", name: "美洲股", children: [] },
-        ],
-      },
-    ],
-  };
+  const Policy = App.organizationPolicy;
+  const initialOrganization = Policy.tree;
 
   function escapeHtml(value) {
     return String(value)
@@ -475,7 +445,7 @@
     const auditPageSummary = document.getElementById("auditPageSummary");
     const accountTableBody = document.getElementById("accountTableBody");
     const organizationTree = document.getElementById("organizationTree");
-    const key = "judicial-demo.organization.v1";
+    const key = "judicial-demo.organization.opa-v0.1";
     const accountKey = global.DemoCredentials.accountsKey;
     const byId = id => document.getElementById(id);
     let accounts = initialAccounts;
@@ -490,8 +460,8 @@
         const nodes = flattenOrganization(tree);
         const ids = new Set(nodes.map(node => node.id));
         if (tree.id === initialOrganization.id && ids.size === nodes.length &&
-          nodes.every(node => typeof node.name === "string" && typeof node.id === "string" && /^[a-zA-Z0-9-]+$/.test(node.id)) &&
-          accounts.every(account => ids.has(account.orgId))) saved = tree;
+          nodes.every(node => typeof node.name === "string" && /^[a-zA-Z0-9_-]+$/.test(node.id) &&
+            ['department', 'section', 'division', 'leaf'].includes(node.type))) saved = tree;
       }
     } catch { /* Use the built-in demo when stored data is unavailable. */ }
     try {
@@ -501,7 +471,7 @@
         if (Array.isArray(state.accounts) && Array.isArray(state.periods) && state.accounts.every(account =>
           account && typeof account.id === 'string' && accountIdPattern.test(account.id) &&
           ['name', 'unit', 'orgId', 'lastLogin'].every(field => typeof account[field] === 'string') &&
-          accountRoles.includes(account.role) && accountStatuses.includes(account.status))) {
+          typeof account.role === 'string' && accountStatuses.includes(account.status))) {
           accounts = global.DemoCredentials.withEmails(state.accounts).map(account => {
             const seed = initialAccounts.find(item => item.id === account.id);
             return {
@@ -516,6 +486,11 @@
         }
       }
     } catch { /* Use built-in accounts if no saved state can be read. */ }
+    const getRoles = () => Policy.roles(flattenOrganization(saved));
+    const importedRoles = getRoles();
+    accounts = accounts.map(account => Policy.migrateAccount(account, importedRoles));
+    const leafIds = new Set(flattenOrganization(saved).filter(node => node.type === 'leaf').map(node => node.id));
+    periods = periods.map(period => Policy.migratePeriod(period, leafIds, accounts.find(account => account.id === period.sourceId)));
     let organization = saved;
     let editing = false;
     let dirty = false;
@@ -529,10 +504,23 @@
       const unit = principal && (findOrganizationNode(saved, principal.orgId)?.name || principal.unit);
       return proxyName + '代理' + (unit ? unit + '的' : '') + (principal?.name || principalId);
     }
+    function readLeafIds(tree, id) {
+      const path = findOrganizationPath(tree, id);
+      if (!path || path.some(node => node.enabled === false)) return [];
+      function leaves(node) {
+        if (node.enabled === false) return [];
+        return node.type === 'leaf' ? [node.id] : node.children.flatMap(leaves);
+      }
+      return leaves(path.at(-1));
+    }
     function readOwnScope(account) {
-      if (account?.status !== '啟用' || account.role === '系統管理員') return [];
-      const node = findOrganizationNode(saved, account.orgId);
-      return node ? flattenOrganization(node).map(item => item.id) : [];
+      if (account?.status !== '啟用') return [];
+      const role = getRoles().find(item => item.id === account.policyRole);
+      if (!role?.scope) return [];
+      return readLeafIds(saved, role.scope);
+    }
+    function accountRoleLabel(account) {
+      return account.policyRole ? account.role : account.role + ' · 待確認';
     }
     function scopeLabel(id) {
       const path = findOrganizationPath(saved, id);
@@ -713,7 +701,8 @@
         for (const id of period.proxyIds) {
           const proxy = getAccount(id);
           const description = describeDelegation(proxy?.name || id, principal, period.sourceId);
-          const status = Delegation.status(period, principal, proxy, today);
+          const state = Delegation.status(period, principal, proxy, today);
+          const status = state + (period.pendingScopeIds.length && state !== '權限待確認' ? ' · 權限待確認' : '');
           const summary = '<li>' + escapeHtml(description) + '<small>' +
             escapeHtml(period.start.replaceAll('-', '/') + ' 至 ' + period.end.replaceAll('-', '/') + ' · ' + status) + '</small></li>';
           for (const accountId of new Set([period.sourceId, id])) {
@@ -729,7 +718,7 @@
         return '<tr data-account-id="' + escapeHtml(account.id) + '"><td><div class="account-user"><span class="account-avatar">' +
           escapeHtml(account.name.slice(0, 1)) + '</span><div class="account-identity"><strong>' + escapeHtml(account.name) +
           "</strong><span>" + escapeHtml(account.email || "尚未設定 Email") + "</span></div></div></td><td>" + escapeHtml(accountUnit(account)) + "</td><td>" +
-          escapeHtml(account.role) + "</td><td>" + escapeHtml(account.lastLogin) + '</td><td class="account-delegation-cell">' +
+          escapeHtml(accountRoleLabel(account)) + "</td><td>" + escapeHtml(account.lastLogin) + '</td><td class="account-delegation-cell">' +
           (summary ? '<ul>' + summary.join('') + '</ul>' : '<span class="subtle">—</span>') + '</td><td><span class="badge-status ' +
           getStatusClass(account.status) + '">' + escapeHtml(account.status) + '</span></td><td><div class="account-actions">' +
           '<button class="icon-btn edit-account" type="button" aria-label="編輯 ' +
@@ -770,7 +759,7 @@
           <dt>${escapeHtml(node.name)}${isSelected ? '<span class="scope-member-selection">目前選取</span>' : ''}</dt>
           <dd>${members.length ? `<ul>${members.map(member => `<li>
             <span>${escapeHtml(member.name)}</span>
-            <small>${escapeHtml(member.role + (member.status === '啟用' ? '' : ' · ' + member.status))}</small>
+            <small>${escapeHtml(accountRoleLabel(member) + (member.status === '啟用' ? '' : ' · ' + member.status))}</small>
           </li>`).join('')}</ul>` : '<span class="subtle">目前沒有成員。</span>'}</dd>
         </div>`;
       }).join('');
@@ -787,10 +776,11 @@
       const nodes = flattenOrganization(organization);
       const { own, extra } = account
         ? Delegation.effectiveScope(account, accounts, periods, readOwnScope)
-        : { own: flattenOrganization(selectedNode).map(node => node.id), extra: [] };
+        : { own: [], extra: [] };
       const visibleIds = new Set([...own, ...extra]);
-      const blockedNodes = nodes.filter(node => !visibleIds.has(node.id));
-      const showAccess = !editing || Boolean(account);
+      const blockedNodes = nodes.filter(node => node.type === 'leaf' && !visibleIds.has(node.id));
+      const showAccess = Boolean(account);
+      byId('scopePreviewHeading').textContent = showAccess ? '可查看資料範圍' : '所選組織';
       byId('organizationLegend').hidden = !showAccess;
       organizationTree.querySelectorAll('.organization-node').forEach(button => {
         const id = button.dataset.organizationId;
@@ -800,24 +790,30 @@
         button.classList.toggle('organization-node--accessible', showAccess && isAccessible);
         if (isSelected) button.setAttribute('aria-current', 'true');
         else button.removeAttribute('aria-current');
-        if (showAccess) button.setAttribute('aria-label', button.textContent + '，' + (isAccessible ? '可查閱' : '不可查閱'));
+        if (showAccess && nodes.some(node => node.id === id && node.type === 'leaf')) {
+          button.setAttribute('aria-label', button.textContent + '，' + (isAccessible ? '可查閱' : '不可查閱'));
+        }
         else button.removeAttribute('aria-label');
       });
       const nodePath = escapeHtml(path.map(node => node.name).join(' › '));
       const summary = account
         ? '<div class="scope-selected"><small>目前檢視的帳號</small><strong>' + escapeHtml(account.name) +
-          '</strong><span>' + escapeHtml(accountUnit(account) + '｜' + account.role) + '</span>' +
+          '</strong><span>' + escapeHtml(accountUnit(account) + '｜' + accountRoleLabel(account)) + '</span>' +
           '<small class="mt-2">目前選取節點</small><span>' + nodePath + '</span>' +
           '<button class="btn btn-sm btn-outline-secondary mt-2" type="button" data-clear-account-scope>返回組織預覽</button></div>'
         : '<div class="scope-selected"><small>目前選取節點</small><strong>' +
           escapeHtml(selectedNode.name) + '</strong><span>' + nodePath + '</span></div>';
+      const pending = account && periods.some(period => period.end >= Delegation.today() && period.pendingScopeIds.length &&
+        (period.sourceId === account.id || period.proxyIds.includes(account.id)));
       const groups = account
-        ? scopeGroup('原有查閱範圍', own.map(scopeLabel), '無原有查閱範圍') +
+        ? scopeGroup('原有查閱範圍', own.map(scopeLabel), account.policyRole ? '無原有查閱範圍' : '舊角色或組織權限待確認') +
           scopeGroup('休假代理加開的查閱範圍', extra.map(scopeLabel), '目前沒有額外開放的資料') +
-          scopeGroup('不可查閱範圍', blockedNodes.map(node => scopeLabel(node.id)), '無其他限制', true)
-        : scopeGroup('<i data-lucide="eye"></i>可查看自己與所有下層', nodes.filter(node => visibleIds.has(node.id)).map(node => node.name), '') +
-          scopeGroup('<i data-lucide="eye-off"></i>不可查看上層與其他分支', blockedNodes.map(node => node.name), '無其他限制', true);
-      byId('scopePreview').innerHTML = summary + groups + renderScopeMembers(nodes, visibleIds);
+          (pending ? '<p class="subtle mb-0">部分休假代理的舊查閱範圍待確認。</p>' : '') +
+          scopeGroup('不可查閱的承辦節點', blockedNodes.map(node => scopeLabel(node.id)), '無其他限制', true)
+        : '';
+      const rosterIds = account ? new Set(visibleIds) : new Set(flattenOrganization(selectedNode).map(node => node.id));
+      if (account && own.length) rosterIds.add(account.orgId);
+      byId('scopePreview').innerHTML = summary + groups + renderScopeMembers(nodes, rosterIds);
       App.renderIcons();
     }
 
@@ -836,6 +832,7 @@
         node.children.length ? "請先處理下層節點，再刪除此節點。" :
           assigned ? "已有帳號隸屬此節點，無法刪除。" : "";
       byId("orgSelection").textContent = "選取節點：" + node.name;
+      byId("orgAdd").disabled = node.type === "leaf";
       byId("orgDelete").disabled = Boolean(restriction);
       byId("orgStatus").textContent = (dirty ? "有尚未儲存的變更。 " : "") + restriction;
       byId("orgSave").disabled = !dirty;
@@ -884,7 +881,9 @@
       }
       if (nameMode === "add") {
         const id = "node-" + Array.from(global.crypto.getRandomValues(new Uint32Array(4))).join("-");
-        node.children.push({ id, name, children: [] });
+        const type = { department: 'section', section: node.id === 'cross_strait' ? 'leaf' : 'division', division: 'leaf' }[node.type];
+        if (!type) return;
+        node.children.push({ id, name, type, enabled: true, children: [] });
         selectedOrganizationId = id;
       } else {
         node.name = name;
@@ -1055,7 +1054,7 @@
       const source = () => ({
         ...getAccount(account.id),
         orgId: form.elements.organization.value,
-        role: form.elements.role.value,
+        policyRole: form.elements.role.value === 'pending' ? '' : form.elements.role.value,
       });
       const periodDates = period => period.start + ' 至 ' + period.end;
       const editorPrincipal = () => editingReceived ? getAccount(proxyPrincipal.value) : source();
@@ -1081,7 +1080,7 @@
           const canEdit = period.end >= today;
           return `<li class="delegation-period">
             <div><strong>由 ${period.proxyIds.map(id => escapeHtml(getAccount(id)?.name || id)).join('、')} 代理</strong>
-              <small>${escapeHtml(periodDates(period))} · ${state}</small></div>
+              <small>${escapeHtml(periodDates(period))} · ${state}${period.pendingScopeIds.length && state !== '權限待確認' ? ' · 權限待確認' : ''}</small></div>
             ${canEdit ? `<button class="btn btn-sm btn-outline-secondary" type="button" data-edit-period="${escapeHtml(period.id)}" aria-label="編輯代理期間 ${escapeHtml(periodDates(period))}" ${editor.hidden ? '' : 'disabled'}>編輯代理</button>` : ''}
           </li>`;
         }).join('');
@@ -1092,12 +1091,12 @@
           const state = Delegation.status(period, principal, source(), today);
           const scope = Delegation.approvedScope(period, principal, readOwnScope);
           const currentScope = readOwnScope(principal);
-          const needsReview = currentScope.some(id => !period.scopeIds.includes(id));
+          const needsReview = !period.pendingScopeIds.length && currentScope.some(id => !period.scopeIds.includes(id));
           const target = escapeHtml((principal?.name || period.sourceId) + '，' + periodDates(period));
           const disabled = editor.hidden ? '' : 'disabled';
           return `<li class="delegation-period">
             <div><strong>此帳號代理 ${escapeHtml(principal?.name || period.sourceId)}</strong>
-              <small>${escapeHtml(periodDates(period))} · ${state}</small>
+              <small>${escapeHtml(periodDates(period))} · ${state}${period.pendingScopeIds.length && state !== '權限待確認' ? ' · 權限待確認' : ''}</small>
               <details><summary>檢視代理設定</summary>
                 <p class="subtle">被代理人 ${person(period.sourceId)}</p>
                 ${state === '生效中' || state === '尚未生效' ? '<p class="subtle">此筆代理可額外查閱 ' + addedScope(scope, source()) + '</p>' : ''}
@@ -1117,7 +1116,7 @@
         const groupIds = group ? new Set(flattenOrganization(group).map(node => node.id)) : null;
         const candidates = accounts.filter(proxy => {
           const label = [proxy.email, proxy.name, accountUnit(proxy), proxy.role].join(' ').toLowerCase();
-          return proxy.id !== account.id && (proxy.status === '啟用' || selected.has(proxy.id)) &&
+          return proxy.id !== account.id && ((proxy.status === '啟用' && proxy.policyRole !== 'system_admin') || selected.has(proxy.id)) &&
             (!groupIds || groupIds.has(proxy.orgId)) &&
             query.every(word => label.includes(word));
         });
@@ -1187,7 +1186,10 @@
         const scopeIds = readOwnScope(principal);
         let message = '';
         let field;
-        if (!selected.size || [...selected].some(id => getAccount(id)?.status !== '啟用')) {
+        if (!selected.size || [...selected].some(id => {
+          const proxy = getAccount(id);
+          return proxy?.status !== '啟用' || proxy.policyRole === 'system_admin';
+        })) {
           message = editingReceived ? '代理人帳號須為啟用狀態。' : '請至少選擇一位啟用中的代理人，並移除無法使用的帳號。';
           if (!editingReceived) field = proxySearch;
         } else if (!periodDatePattern.test(start) || !periodDatePattern.test(end) || end < start || end < Delegation.today()) {
@@ -1204,7 +1206,7 @@
           return false;
         }
         const id = editingPeriod?.id || periodId();
-        const period = { id, sourceId: principal.id, proxyIds: [...selected], start, end, scopeIds };
+        const period = { id, sourceId: principal.id, proxyIds: [...selected], start, end, scopeIds, pendingScopeIds: [] };
         let focusId = id;
         if (editingReceived) {
           const before = { ...editingPeriod, proxyIds: [account.id] };
@@ -1294,6 +1296,7 @@
 
     function openAccount(account) {
       const existing = Boolean(account);
+      const roles = getRoles();
       const organizationNodes = flattenOrganization(saved).map(node => ({
         id: node.id,
         label: findOrganizationPath(saved, node.id).map(item => item.name).join('／'),
@@ -1304,9 +1307,12 @@
         <form class="account-form">
           <label>姓名<input class="form-control" name="fullName" required maxlength="60" value="${escapeHtml(account?.name || '')}"></label>
           <label>帳號（Email）<input class="form-control" type="email" name="email" autocomplete="email" maxlength="254" value="${escapeHtml(account?.email || '')}" required></label>
-          <label>所屬組織（科別／股別）<select class="form-select" name="organization" required><option value="">請選擇</option>${organizationOptions(account?.orgId)}</select></label>
-          <label>角色／職位<select class="form-select" name="role" required><option value="">請選擇</option>${accountRoles.map(r => `<option ${account?.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-          <p class="subtle mb-0">資料查閱範圍依組織節點及角色設定；兩岸科、國際科與國際科各股資料分別控管。</p>
+          <label>所屬組織（科別／股別）<select class="form-select" name="organization" required><option value="">請選擇</option>${organizationOptions(account?.orgId)}${account && !organizationNodes.some(node => node.id === account.orgId) ?
+            `<option value="${escapeHtml(account.orgId)}" selected>${escapeHtml(account.unit)}（待確認）</option>` : ''}</select></label>
+          <label>角色／職位<select class="form-select" name="role" required><option value="">請選擇</option>${account && !account.policyRole ?
+            `<option value="pending" selected>${escapeHtml(accountRoleLabel(account))}</option>` : ''}${roles.map(role =>
+            `<option value="${escapeHtml(role.id)}" ${account?.policyRole === role.id ? 'selected' : ''}>${escapeHtml(role.name)}</option>`).join('')}</select></label>
+          <p class="subtle mb-0">查閱權限依 OPA 角色及核准的休假代理範圍判定。</p>
           ${existing ? `<section class="account-delegation" data-delegation aria-label="休假代理">
             <div class="delegation-heading"><h4>休假代理</h4><button class="btn btn-sm btn-outline-primary" type="button" data-add-period aria-controls="accountPeriodEditor">設定代理</button></div>
             <ul class="delegation-periods" data-outgoing></ul>
@@ -1374,10 +1380,15 @@
         }
         const id = account?.id || 'user-' + global.crypto.randomUUID();
         const orgId = form.elements.organization.value;
-        const unit = findOrganizationPath(saved, orgId).map(n => n.name).join('／');
-        const role = form.elements.role.value;
+        const assignment = roles.find(role => role.id === form.elements.role.value);
+        if (assignment?.scope && assignment.scope !== orgId) {
+          showError('此角色綁定「' + scopeLabel(assignment.scope) + '」，請選擇對應的所屬組織。');
+          return;
+        }
+        const unit = findOrganizationPath(saved, orgId)?.map(node => node.name).join('／') || account?.unit || '';
+        const role = assignment?.name || account?.role || '';
         const before = existing ? `${account.name}／${accountUnit(account)}／${account.role}` : '';
-        const next = { ...(account || { id, lastLogin: '尚未登入', status: '啟用' }), name, email, orgId, unit, role };
+        const next = { ...(account || { id, lastLogin: '尚未登入', status: '啟用' }), name, email, orgId, unit, role, policyRole: assignment?.id || '' };
         const nextAccounts = existing ? accounts.map(item => item.id === id ? next : item) : [...accounts, next];
         const update = delegation?.prepare(next);
         if (delegation && !update) return;

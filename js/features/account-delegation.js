@@ -11,6 +11,8 @@
   function status(period, source, proxy, date = today()) {
     if (date > period.end) return "已到期";
     if (source?.status !== "啟用" || proxy?.status !== "啟用") return "暫停";
+    if (proxy.policyRole === "system_admin") return "暫停";
+    if (period.pendingScopeIds?.length && !period.scopeIds.length) return "權限待確認";
     return date < period.start ? "尚未生效" : "生效中";
   }
 
