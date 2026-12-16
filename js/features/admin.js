@@ -1027,10 +1027,16 @@
       renderAuditTable();
     }
     App.openPasswordChange = () => {
-      let account = '';
-      try { account = global.DemoCredentials.currentAccount() || ''; } catch { /* Direct preview supports the existing demonstration. */ }
-      Security.password('change', account, id => {
-        recordAccount('密碼變更（流程示範）', getAccount(id) || { id, name: id });
+      const credentials = global.DemoCredentials;
+      let profile = null;
+      let account = null;
+      try {
+        profile = credentials.sessionProfile();
+        if (profile?.email) account = credentials.currentAccount();
+      } catch { /* Direct preview uses the demo profile. */ }
+      const email = profile?.email || getAccount('wang.xm')?.email || byId('sessionAccountEmail').textContent.trim();
+      Security.password('change', account || email, id => {
+        recordAccount('密碼變更（流程示範）', profile || { id, name: id, email });
         App.showToast(account ? '示範密碼已變更。' : '密碼變更流程示範完成，已加入示範日誌；未變更真實密碼。');
       }, { manageCredential: Boolean(account) });
     };

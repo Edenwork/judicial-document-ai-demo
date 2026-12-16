@@ -9,8 +9,8 @@
     const logoutButton = document.getElementById("logoutButton");
     const accountEmail = document.getElementById("sessionAccountEmail");
     try {
-      const account = global.DemoCredentials.currentAccount();
-      if (account) accountEmail.textContent = global.DemoCredentials.emailForId(account);
+      const profile = global.DemoCredentials.sessionProfile();
+      if (profile?.email) accountEmail.textContent = profile.email;
     } catch { /* Direct preview can still display the demo account. */ }
 
     function setMenuOpen(isOpen) {

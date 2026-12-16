@@ -62,8 +62,15 @@
 
   const credentialVersion = username => JSON.parse(readCredential(username))?.version ?? null;
 
+  function sessionProfile() {
+    const session = global.localStorage.getItem(sessionKey)?.trim().toLowerCase();
+    if (!session) return null;
+    return session.includes('@') ? profileForEmail(session) :
+      profiles().find(profile => profile.id.toLowerCase() === session && profile.status === '啟用') || null;
+  }
+
   function currentAccount() {
-    const username = global.localStorage.getItem(sessionKey)?.toLowerCase();
+    const username = sessionProfile()?.id.toLowerCase();
     return username && (username === account || readCredential(username)) ? username : null;
   }
 
@@ -129,6 +136,6 @@
 
   global.DemoCredentials = {
     accountsKey, initialAccounts: withEmails(initialAccounts), withEmails, emailForId,
-    currentAccount, requestReset, resolveReset, authenticate, replacePassword,
+    currentAccount, sessionProfile, requestReset, resolveReset, authenticate, replacePassword,
   };
 })(window);
