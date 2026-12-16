@@ -756,9 +756,8 @@
       document.getElementById("accountEmpty").hidden = filteredAccounts.length > 0;
       accountTableBody.innerHTML = filteredAccounts.map(function (account) {
         const summary = summaries.get(account.id);
-        return '<tr data-account-id="' + escapeHtml(account.id) + '"><td><div class="account-user"><span class="account-avatar">' +
-          escapeHtml(account.name.slice(0, 1)) + '</span><div class="account-identity"><strong>' + escapeHtml(account.name) +
-          "</strong><span>" + escapeHtml(account.email || "尚未設定 Email") + "</span></div></div></td><td>" + escapeHtml(accountUnit(account)) + "</td><td>" +
+        return '<tr data-account-id="' + escapeHtml(account.id) + '"><td class="account-identity"><strong>' + escapeHtml(account.name) +
+          "</strong><span>" + escapeHtml(account.email || "尚未設定 Email") + "</span></td><td>" + escapeHtml(accountUnit(account)) + "</td><td>" +
           escapeHtml(account.jobTitle || "—") + "</td><td>" + escapeHtml(accountRoleLabel(account)) + "</td><td>" +
           escapeHtml(accountScopeLabel(account)) + '</td><td class="account-delegation-cell">' +
           (summary ? '<ul>' + summary.join('') + '</ul>' : '<span class="subtle">—</span>') + '</td><td>' +

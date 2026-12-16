@@ -211,53 +211,28 @@
     grid-template-columns: minmax(220px, 1fr) 160px;
 }
 
-.account-avatar {
-    display: grid;
-    width: 32px;
-    height: 32px;
-    flex: 0 0 auto;
-    color: var(--color-brand-700);
-    background: var(--color-brand-100);
-    border-radius: 50%;
-    font-size: var(--font-size-sm);    font-weight: var(--font-weight-bold);
-    place-items: center;
-}
+.account-table-scroll { overflow-x: scroll; }
 
-.account-user {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-}
-
-.account-table {
+.account-table-scroll .account-table {
     table-layout: fixed;
-    min-width: 54rem;
+    width: 92.5rem;
 }
+
+.account-column-user { width: 14.5rem; }
+.account-column-unit { width: 13rem; }
+.account-column-title { width: 6rem; }
+.account-column-role { width: 8rem; }
+.account-column-scope { width: 12rem; }
+.account-column-login { width: 8rem; }
+.account-column-status { width: 5.5rem; }
+.account-column-actions { width: 9rem; }
 
 .account-table th,
 .account-table td {
     padding-inline: var(--spacing-10);
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
 }
-
-.account-table th:nth-child(2) { width: 16%; }
-.account-table th:nth-child(3) { width: 8%; }
-.account-table th:nth-child(4) { width: 9%; }
-.account-table th:nth-child(5) { width: 11%; }
-.account-table th:nth-child(7) { width: 6.75rem; }
-.account-table th:nth-child(8) { width: 4.75rem; }
-.account-table th:last-child { width: 9rem; }
-
-.account-table th:last-child,
-.account-table td:last-child {
-    position: sticky;
-    inset-inline-end: 0;
-    z-index: 1;
-}
-
-.account-table td:last-child { background: var(--color-surface-primary); }
-.account-identity { min-width: 0; }
 
 .account-actions {
     display: flex;
