@@ -7,6 +7,11 @@
     const trigger = document.getElementById("userMenuTrigger");
     const menu = document.getElementById("userMenu");
     const logoutButton = document.getElementById("logoutButton");
+    const accountEmail = document.getElementById("sessionAccountEmail");
+    try {
+      const account = global.DemoCredentials.currentAccount();
+      if (account) accountEmail.textContent = global.DemoCredentials.emailForId(account);
+    } catch { /* Direct preview can still display the demo account. */ }
 
     function setMenuOpen(isOpen) {
       menu.hidden = !isOpen;

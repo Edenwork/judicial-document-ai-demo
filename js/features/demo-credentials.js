@@ -8,10 +8,45 @@
   const resetKey = 'judicial-demo.password-reset.v1';
   const sessionKey = 'judicial-demo-session';
   const resetLifetime = 5 * 60_000;
+  const initialAccounts = [
+    { id: 'huang.jg', name: '黃建國', unit: '國兩司', orgId: 'directorate', role: '司長', lastLogin: '2026/08/20', status: '啟用' },
+    { id: 'chen.ks', name: '陳國勝', unit: '國際科', orgId: 'international', role: '科長', lastLogin: '2026/08/20', status: '啟用' },
+    { id: 'wang.xm', name: '王小明', unit: '國際科／亞洲股', orgId: 'asia', role: '股長', lastLogin: '2026/08/20', status: '啟用' },
+    { id: 'lin.se', name: '林淑恩', unit: '亞洲股／東南亞', orgId: 'southeast-asia', role: '承辦人', lastLogin: '2026/08/19', status: '啟用' },
+    { id: 'hsu.mt', name: '徐美婷', unit: '國際科／美洲股', orgId: 'americas', role: '承辦人', lastLogin: '—', status: '鎖定' },
+    { id: 'ho.zh', name: '何宗翰', unit: '兩岸科', orgId: 'cross-strait', role: '承辦人', lastLogin: '2026/08/15', status: '停用' },
+  ];
 
   const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
   const credentialKeyFor = username => username === account ? credentialKey : credentialKey + '.' + username;
-  const defaultEmail = username => username === account ? 'wang.xm@example.com' : '';
+  const normalizeEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+
+  function withEmails(profiles) {
+    const reserved = new Set(profiles.map(profile => normalizeEmail(profile.email)).filter(Boolean));
+    return profiles.map(profile => {
+      const email = normalizeEmail(profile.email);
+      if (email) return { ...profile, email };
+      const sample = profile.id.toLowerCase() + '@example.com';
+      if (!initialAccounts.some(item => item.id === profile.id) || reserved.has(sample)) return { ...profile, email: '' };
+      reserved.add(sample);
+      return { ...profile, email: sample };
+    });
+  }
+
+  function profiles() {
+    const state = JSON.parse(global.localStorage.getItem(accountsKey));
+    return withEmails(state?.accounts ?? initialAccounts);
+  }
+
+  function profileForEmail(email) {
+    if (!email) return null;
+    const matches = profiles().filter(profile => profile.email === email);
+    return matches.length === 1 && matches[0].status === '啟用' ? matches[0] : null;
+  }
+
+  function emailForId(id) {
+    return profiles().find(profile => profile.id.toLowerCase() === id.toLowerCase())?.email || '';
+  }
   async function digest(password, salt) {
     const encoder = new TextEncoder();
     const key = await global.crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
@@ -32,20 +67,15 @@
     return username && (username === account || readCredential(username)) ? username : null;
   }
 
-  function resetDestination(username) {
-    const state = JSON.parse(global.localStorage.getItem(accountsKey));
-    if (!state) return defaultEmail(username);
-    const profile = state.accounts?.find(item => item.id.toLowerCase() === username);
-    return profile?.status === '啟用' ? (profile.email ?? defaultEmail(username)) : '';
-  }
-
   function resetLinks() {
     return (JSON.parse(global.localStorage.getItem(resetKey)) || []).filter(link => link.expiresAt > Date.now());
   }
 
-  function requestReset(username) {
-    const email = resetDestination(username);
-    if (!email) return null;
+  function requestReset(address) {
+    const profile = profileForEmail(normalizeEmail(address));
+    if (!profile) return null;
+    const { email } = profile;
+    const username = profile.id.toLowerCase();
     const token = hex(global.crypto.getRandomValues(new Uint8Array(32)));
     const link = { username, email, token, version: credentialVersion(username), expiresAt: Date.now() + resetLifetime };
     global.localStorage.setItem(resetKey, JSON.stringify([...resetLinks().filter(item => item.username !== username), link]));
@@ -54,18 +84,20 @@
 
   function resolveReset(token) {
     const link = resetLinks().find(item => item.token === token);
-    return link && resetDestination(link.username) === link.email && credentialVersion(link.username) === link.version
+    if (!link) return null;
+    const profile = profileForEmail(link.email);
+    return profile?.id.toLowerCase() === link.username && credentialVersion(link.username) === link.version
       ? link.username : null;
   }
 
-  async function authenticate(username, password) {
+  async function authenticate(email, password) {
+    const profile = profileForEmail(normalizeEmail(email));
+    if (!profile) return null;
+    const username = profile.id.toLowerCase();
     const raw = readCredential(username);
-    if (!raw) {
-      if (username === account) return password === initialPassword ? { first: true } : null;
-      return { first: false };
-    }
+    if (!raw) return password === initialPassword ? { username, first: true } : null;
     const record = JSON.parse(raw);
-    return await digest(password, record.salt) === record.history[0] && raw === readCredential(username) ? { first: false } : null;
+    return await digest(password, record.salt) === record.history[0] && raw === readCredential(username) ? { username, first: false } : null;
   }
 
   async function replacePassword(mode, username, current, password, historySize, canSave, resetToken) {
@@ -95,5 +127,8 @@
     return '';
   }
 
-  global.DemoCredentials = { account, accountsKey, defaultEmail, currentAccount, requestReset, resolveReset, authenticate, replacePassword };
+  global.DemoCredentials = {
+    accountsKey, initialAccounts: withEmails(initialAccounts), withEmails, emailForId,
+    currentAccount, requestReset, resolveReset, authenticate, replacePassword,
+  };
 })(window);

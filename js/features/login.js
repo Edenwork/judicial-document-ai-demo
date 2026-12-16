@@ -50,7 +50,7 @@
     }
     loginMessage.hidden = true;
     resetDialog = global.AccountSecurity.password("reset", account, id => {
-      accountInput.value = id;
+      accountInput.value = credentials.emailForId(id);
       passwordInput.value = "";
       passwordInput.classList.remove("is-invalid");
       form.classList.remove("was-validated");
@@ -80,30 +80,30 @@
     form.classList.add("was-validated");
     loginMessage.hidden = true;
 
-    const accountMissing = !accountInput.value.trim();
+    const accountInvalid = !accountInput.validity.valid;
     const passwordMissing = !passwordInput.value;
-    accountInput.classList.toggle("is-invalid", accountMissing);
+    accountInput.classList.toggle("is-invalid", accountInvalid);
     passwordInput.classList.toggle("is-invalid", passwordMissing);
-    if (accountMissing || passwordMissing) {
-      showMessage("請輸入使用者帳號與密碼。");
+    if (accountInvalid || passwordMissing) {
+      showMessage("請輸入有效的 Email 帳號與密碼。");
       return;
     }
 
     loginButton.disabled = true;
     forgotButton.disabled = true;
     loginButton.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>驗證身分中...</span>';
-    const enteredAccount = accountInput.value.trim();
-    const account = enteredAccount.toLowerCase() === credentials.account ? credentials.account : enteredAccount;
+    const email = accountInput.value.trim();
     const password = passwordInput.value;
     try {
-      const result = await credentials.authenticate(account.toLowerCase(), password);
+      const result = await credentials.authenticate(email, password);
       if (!result) {
         passwordInput.classList.add("is-invalid");
-        showMessage("密碼不正確，可使用「忘記密碼」重設示範密碼。");
+        showMessage("Email 或密碼不正確，可使用「忘記密碼」重設示範密碼。");
         restoreLoginButton();
         passwordInput.focus();
         return;
       }
+      const account = result.username;
       if (result.first) {
         global.localStorage.removeItem("judicial-demo-session");
         const dialog = global.AccountSecurity.password("first", account, () => enterDemo(account), {

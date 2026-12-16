@@ -25,8 +25,8 @@
   function resetRequest(account) {
     const d = modal('忘記密碼', `
       <form class="account-form">
-        <label>帳號<input name="account" class="form-control" required maxlength="80" autocomplete="username" value="${esc(account)}"></label>
-        <p class="subtle mb-0">重設連結將寄到帳號已登記的 Email。</p>
+        <label>帳號（Email）<input name="account" type="email" class="form-control" required maxlength="254" autocomplete="username" value="${esc(account)}"></label>
+        <p class="subtle mb-0">重設連結將寄到此帳號的 Email。</p>
         <p class="account-error" role="alert" hidden></p>
         <div class="account-demo-note" data-demo-email hidden>
           <strong>模擬 Email</strong>
@@ -73,11 +73,12 @@
     const forgot = mode === 'forgot';
     const resetting = mode === 'reset';
     let simulatedTokenUntil = 0;
+    const displayAccount = manageCredential ? global.DemoCredentials.emailForId(account) : account;
     const title = { first: '首次登入：變更預設密碼', forgot: '忘記密碼／重設密碼', reset: '重設密碼', change: '變更密碼' }[mode];
     const d = modal(title, `
       ${first ? '<p>請先變更預設密碼，完成後即可進入系統。</p>' : ''}
       <form class="account-form">
-        <label>帳號<input name="account" class="form-control" required maxlength="80" autocomplete="username" value="${esc(account)}" ${account ? 'readonly' : ''}></label>
+        <label>帳號（Email）<input name="account" type="email" class="form-control" required maxlength="254" autocomplete="username" value="${esc(displayAccount)}" ${account ? 'readonly' : ''}></label>
         ${forgot ? `<section data-verification>
           <p>重新確認本人身分並完成雙因子驗證。</p>
           <button class="btn btn-outline-primary" type="button" data-simulate>模擬完成本人雙因子驗證</button>
@@ -126,13 +127,13 @@
       if (submit.disabled) return;
       error.hidden = true;
       const enteredAccount = form.elements.account.value.trim();
-      const id = manageCredential ? enteredAccount.toLowerCase() : enteredAccount;
+      const id = manageCredential ? account : enteredAccount.toLowerCase();
       if (forgot && Date.now() >= simulatedTokenUntil) {
         fail('重設符記已到期，請關閉視窗後重試。');
         return;
       }
       const value = form.elements.password.value;
-      if (!validPassword(value, id)) { fail('新密碼不符合長度或複雜度規則，或與帳號相同。'); return; }
+      if (!validPassword(value, enteredAccount)) { fail('新密碼不符合長度或複雜度規則，或與帳號相同。'); return; }
       if (value !== form.elements.confirm.value) { fail('兩次輸入的新密碼不一致。'); return; }
       const current = form.elements.current?.value || currentPassword;
       if (value === current) { fail('新密碼不可與目前密碼相同。'); return; }

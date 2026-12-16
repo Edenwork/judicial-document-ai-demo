@@ -371,14 +371,7 @@
   prepareAudit.sequence = 0;
   auditLogs.forEach(prepareAudit);
 
-  const initialAccounts = [
-    { id: "huang.jg", name: "黃建國", unit: "國兩司", orgId: "directorate", role: "司長", lastLogin: "2026/08/20", status: "啟用" },
-    { id: "chen.ks", name: "陳國勝", unit: "國際科", orgId: "international", role: "科長", lastLogin: "2026/08/20", status: "啟用" },
-    { id: "wang.xm", name: "王小明", email: global.DemoCredentials.defaultEmail("wang.xm"), unit: "國際科／亞洲股", orgId: "asia", role: "股長", lastLogin: "2026/08/20", status: "啟用" },
-    { id: "lin.se", name: "林淑恩", unit: "亞洲股／東南亞", orgId: "southeast-asia", role: "承辦人", lastLogin: "2026/08/19", status: "啟用" },
-    { id: "hsu.mt", name: "徐美婷", unit: "國際科／美洲股", orgId: "americas", role: "承辦人", lastLogin: "—", status: "鎖定" },
-    { id: "ho.zh", name: "何宗翰", unit: "兩岸科", orgId: "cross-strait", role: "承辦人", lastLogin: "2026/08/15", status: "停用" },
-  ];
+  const initialAccounts = global.DemoCredentials.initialAccounts;
   const accountRoles = ['司長', '科長', '股長', '承辦人', '系統管理員'];
   const accountStatuses = ['啟用', '停用', '鎖定'];
   const accountIdPattern = /^[A-Za-z0-9._-]+$/;
@@ -509,11 +502,10 @@
           account && typeof account.id === 'string' && accountIdPattern.test(account.id) &&
           ['name', 'unit', 'orgId', 'lastLogin'].every(field => typeof account[field] === 'string') &&
           accountRoles.includes(account.role) && accountStatuses.includes(account.status))) {
-          accounts = state.accounts.map(account => {
+          accounts = global.DemoCredentials.withEmails(state.accounts).map(account => {
             const seed = initialAccounts.find(item => item.id === account.id);
             return {
               ...account,
-              email: typeof account.email === 'string' ? account.email : seed?.email || '',
               lastLogin: /^(今日|昨日|登入失敗)/.test(account.lastLogin) ? seed?.lastLogin || '—' : account.lastLogin,
             };
           });
@@ -706,7 +698,7 @@
       const search = document.getElementById("accountSearch").value.trim().toLowerCase();
       const status = document.getElementById("accountStatus").value;
       return accounts.filter(function (account) {
-        const searchText = [account.id, account.name, accountUnit(account), account.role].join(" ").toLowerCase();
+        const searchText = [account.email, account.name, accountUnit(account), account.role].join(" ").toLowerCase();
         return (!search || searchText.includes(search)) && (!status || account.status === status);
       });
     }
@@ -736,7 +728,7 @@
         const summary = summaries.get(account.id);
         return '<tr data-account-id="' + escapeHtml(account.id) + '"><td><div class="account-user"><span class="account-avatar">' +
           escapeHtml(account.name.slice(0, 1)) + '</span><div class="account-identity"><strong>' + escapeHtml(account.name) +
-          "</strong><span>" + escapeHtml(account.id) + "</span></div></div></td><td>" + escapeHtml(accountUnit(account)) + "</td><td>" +
+          "</strong><span>" + escapeHtml(account.email || "尚未設定 Email") + "</span></div></div></td><td>" + escapeHtml(accountUnit(account)) + "</td><td>" +
           escapeHtml(account.role) + "</td><td>" + escapeHtml(account.lastLogin) + '</td><td class="account-delegation-cell">' +
           (summary ? '<ul>' + summary.join('') + '</ul>' : '<span class="subtle">—</span>') + '</td><td><span class="badge-status ' +
           getStatusClass(account.status) + '">' + escapeHtml(account.status) + '</span></td><td><div class="account-actions">' +
@@ -1030,7 +1022,7 @@
       const now = new Date();
       auditLogs.unshift({
         date: now.toLocaleDateString('sv-SE'), time: now.toLocaleTimeString('zh-TW', { hour12: false }), user: '目前管理員（示範）', unit: '系統管理', module: '帳號管理', action,
-        target: account.id + '｜' + (detail || account.name) + '｜IP：未取得（示範）', result: '成功', details: details || { '帳號或設定對象': account.id, '操作內容': detail || account.name }, demo: true
+        target: (account.email || account.id) + '｜' + (detail || account.name) + '｜IP：未取得（示範）', result: '成功', details: details || { '帳號或設定對象': account.email || account.id, '操作內容': detail || account.name }, demo: true
       });
       currentAuditPage = 1;
       renderAuditTable();
@@ -1039,7 +1031,7 @@
       let account = '';
       try { account = global.DemoCredentials.currentAccount() || ''; } catch { /* Direct preview supports the existing demonstration. */ }
       Security.password('change', account, id => {
-        recordAccount('密碼變更（流程示範）', { id, name: id });
+        recordAccount('密碼變更（流程示範）', getAccount(id) || { id, name: id });
         App.showToast(account ? '示範密碼已變更。' : '密碼變更流程示範完成，已加入示範日誌；未變更真實密碼。');
       }, { manageCredential: Boolean(account) });
     };
@@ -1124,7 +1116,7 @@
         const group = findOrganizationNode(saved, proxyGroup.value);
         const groupIds = group ? new Set(flattenOrganization(group).map(node => node.id)) : null;
         const candidates = accounts.filter(proxy => {
-          const label = [proxy.id, proxy.name, accountUnit(proxy), proxy.role].join(' ').toLowerCase();
+          const label = [proxy.email, proxy.name, accountUnit(proxy), proxy.role].join(' ').toLowerCase();
           return proxy.id !== account.id && (proxy.status === '啟用' || selected.has(proxy.id)) &&
             (!groupIds || groupIds.has(proxy.orgId)) &&
             query.every(word => label.includes(word));
@@ -1310,9 +1302,8 @@
         `<option value="${escapeHtml(id)}" ${selected === id ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
       const d = Security.modal(existing ? '編輯帳號' : '新增帳號', `
         <form class="account-form">
-          <label>帳號<input class="form-control" name="accountId" required maxlength="80" pattern="[A-Za-z0-9._\\-]+" title="限英文字母、數字、點、底線及連字號" value="${escapeHtml(account?.id || '')}" ${existing ? 'readonly' : ''}></label>
           <label>姓名<input class="form-control" name="fullName" required maxlength="60" value="${escapeHtml(account?.name || '')}"></label>
-          <label>Email<input class="form-control" type="email" name="email" autocomplete="email" maxlength="254" value="${escapeHtml(account?.email || '')}" ${!existing || account.email ? 'required' : ''}></label>
+          <label>帳號（Email）<input class="form-control" type="email" name="email" autocomplete="email" maxlength="254" value="${escapeHtml(account?.email || '')}" required></label>
           <label>所屬組織（科別／股別）<select class="form-select" name="organization" required><option value="">請選擇</option>${organizationOptions(account?.orgId)}</select></label>
           <label>角色／職位<select class="form-select" name="role" required><option value="">請選擇</option>${accountRoles.map(r => `<option ${account?.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
           <p class="subtle mb-0">資料查閱範圍依組織節點及角色設定；兩岸科、國際科與國際科各股資料分別控管。</p>
@@ -1375,18 +1366,17 @@
       form.addEventListener('submit', e => {
         e.preventDefault();
         showError('');
-        const id = form.elements.accountId.value.trim();
         const name = form.elements.fullName.value.trim();
-        const validId = accountIdPattern.test(id);
-        if (!name || !validId || (!existing && accounts.some(a => a.id.toLowerCase() === id.toLowerCase()))) {
-          showError(!name ? '請填寫姓名。' : !validId ? '帳號限用英文字母、數字、點、底線及連字號。' : '帳號已存在，請使用其他帳號。');
+        const email = form.elements.email.value.trim().toLowerCase();
+        if (!name || accounts.some(item => item.id !== account?.id && item.email === email)) {
+          showError(!name ? '請填寫姓名。' : '此 Email 已有帳號，請使用其他 Email。');
           return;
         }
+        const id = account?.id || 'user-' + global.crypto.randomUUID();
         const orgId = form.elements.organization.value;
         const unit = findOrganizationPath(saved, orgId).map(n => n.name).join('／');
         const role = form.elements.role.value;
         const before = existing ? `${account.name}／${accountUnit(account)}／${account.role}` : '';
-        const email = form.elements.email.value.trim();
         const next = { ...(account || { id, lastLogin: '尚未登入', status: '啟用' }), name, email, orgId, unit, role };
         const nextAccounts = existing ? accounts.map(item => item.id === id ? next : item) : [...accounts, next];
         const update = delegation?.prepare(next);
@@ -1399,7 +1389,7 @@
         }
         if (update?.changed) {
           recordAccount('更新休假代理設定', next, next.name, {
-            '帳號或設定對象': id,
+            '帳號或設定對象': email,
             '修改前值': update.before.length ? update.before : '未設定',
             '修改後值': update.after.length ? update.after : '未設定',
           });
@@ -1413,7 +1403,7 @@
         const action = e.target.closest('[data-operation]')?.dataset.operation;
         if (!action) return;
         if (action === 'reset') {
-          Security.password('forgot', account.id, () => {
+          Security.password('forgot', account.email, () => {
             recordAccount('密碼重設（流程示範）', account);
             App.showToast('流程示範完成，已加入示範日誌；未變更真實密碼。');
           });
@@ -1421,7 +1411,7 @@
         }
         const danger = action === '停用' || action === '鎖定';
         const message = action === '停用' ? '停用後，該使用者將無法登入系統。' : action === '鎖定' ? '鎖定後，該使用者將無法登入，需經解除鎖定。' : '確認後，該帳號將恢復啟用狀態。';
-        const confirm = Security.modal('確認' + action + '帳號？', `<p>帳號：<strong>${escapeHtml(account.name)}（${escapeHtml(account.id)}）</strong></p><p class="${danger ? 'account-danger-note' : ''}">${message}</p><div class="account-dialog-actions"><button class="btn btn-outline-secondary" type="button" data-cancel autofocus>取消</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" type="button" data-confirm>確認${action}</button></div>`);
+        const confirm = Security.modal('確認' + action + '帳號？', `<p>帳號：<strong>${escapeHtml(account.name)}（${escapeHtml(account.email || account.id)}）</strong></p><p class="${danger ? 'account-danger-note' : ''}">${message}</p><div class="account-dialog-actions"><button class="btn btn-outline-secondary" type="button" data-cancel autofocus>取消</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" type="button" data-confirm>確認${action}</button></div>`);
         confirm.querySelector('[data-confirm]').onclick = () => {
           const status = action === '解鎖' ? '啟用' : action;
           const failure = saveAccountState(accounts.map(item => item.id === account.id ? { ...item, status } : item), periods);
