@@ -1194,9 +1194,11 @@
                     <tr>
                       <th>使用者</th>
                       <th>所屬組織（科別／股別）</th>
-                      <th>角色</th>
+                      <th>職稱</th>
+                      <th>系統角色</th>
+                      <th>承辦範圍</th>
+                      <th>職務代理人</th>
                       <th>最後登入</th>
-                      <th>休假代理</th>
                       <th>狀態</th>
                       <th>操作</th>
                     </tr>
@@ -1254,14 +1256,17 @@
                 <button class="btn btn-sm btn-outline-secondary" id="saveRolePermissions" type="button"><i
                     data-lucide="save"></i>儲存設定</button>
               </div>
+              <div class="permission-role-controls px-3 py-2" id="rolePreviewControls" hidden>
+                <div id="rolePreviewChoice"></div>
+              </div>
               <div class="table-responsive">
                 <table class="table permission-matrix mb-0">
-                  <thead><tr><th>角色</th><th>查看文件</th><th>上傳／修改</th><th>承辦確認</th><th>需人工審核</th><th>稽核日誌</th><th>帳號管理</th></tr></thead>
+                  <thead><tr><th scope="col">角色</th><th scope="col">資料查閱範圍</th><th scope="col">查看文件</th><th scope="col">上傳／修改</th><th scope="col">承辦確認</th><th scope="col">人工審核</th><th scope="col">稽核日誌</th><th scope="col">帳號管理</th></tr></thead>
                   <tbody>
-                    <tr><th>司長</th><td>✓</td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td>✓</td><td>✓</td><td><span class="permission-denied">—</span></td></tr>
-                    <tr><th>科長／股長</th><td>✓</td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td>✓</td><td>✓</td><td><span class="permission-denied">—</span></td></tr>
-                    <tr><th>承辦人</th><td>✓</td><td>✓</td><td>✓</td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td></tr>
-                    <tr><th>系統管理員</th><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td>✓</td><td>✓</td></tr>
+                    <tr><th scope="row"><button type="button" class="permission-role-trigger" data-role-preview="department_viewer" aria-pressed="false">司級主管</button><small class="permission-role-note">司長、副司長、專門委員</small></th><td data-role-scope>全司</td><td>✓</td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td>✓</td><td>✓</td><td><span class="permission-denied">—</span></td></tr>
+                    <tr><th scope="row"><button type="button" class="permission-role-trigger" data-role-preview="section_viewer" aria-pressed="false">科級主管</button><small class="permission-role-note">國際科科長、兩岸科科長</small></th><td data-role-scope>所屬科</td><td>✓</td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td>✓</td><td>✓</td><td><span class="permission-denied">—</span></td></tr>
+                    <tr><th scope="row"><button type="button" class="permission-role-trigger" data-role-preview="case_officer" aria-pressed="false">承辦人</button><small class="permission-role-note">調辦事檢察官、專員、科員等</small></th><td data-role-scope>指派的承辦範圍</td><td>✓</td><td>✓</td><td>✓</td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td></tr>
+                    <tr><th scope="row"><button type="button" class="permission-role-trigger" data-role-preview="system_admin" aria-pressed="false">系統管理員</button></th><td data-role-scope>無案件查閱權限</td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td><span class="permission-denied">—</span></td><td>✓</td><td>✓</td></tr>
                   </tbody>
                 </table>
               </div>

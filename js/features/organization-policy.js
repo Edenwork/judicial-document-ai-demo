@@ -29,6 +29,12 @@
   ];
   const legacyNodes = { directorate: 'department', 'cross-strait': 'cross_strait', americas: 'america' };
   const legacyAsianScopes = { 'wang.xm': 'asia', 'lin.se': 'southeast-asia' };
+  const systemRoles = [
+    { id: 'department_viewer', name: '司級主管' },
+    { id: 'section_viewer', name: '科級主管' },
+    { id: 'case_officer', name: '承辦人' },
+    { id: 'system_admin', name: '系統管理員' },
+  ];
 
   function roles(nodes) {
     return [...managers, ...nodes.filter(item => item.type === 'leaf')
@@ -50,17 +56,39 @@
     return { ...account, orgId: assignment?.scope || orgId, role: assignment?.name || account.role, policyRole };
   }
 
+  function accountAssignment(account, catalog, pathFor) {
+    if (typeof account.systemRole === 'string') return account;
+    const original = migrateAccount(account, catalog);
+    const assigned = catalog.find(item => item.id === original.policyRole);
+    const path = pathFor(original.orgId);
+    const affiliation = path?.at(-1)?.type === 'leaf' ? path.at(-2) : path?.at(-1);
+    const systemRole = assigned?.type || '';
+    const jobTitle = account.jobTitle ?? (
+      systemRole === 'department_viewer' ? assigned.name :
+      systemRole === 'section_viewer' ? '科長' :
+      account.role === '股長' || account.id === 'wang.xm' ? '股長' : ''
+    );
+    return {
+      ...original,
+      orgId: affiliation?.id || original.orgId,
+      jobTitle,
+      systemRole,
+      sectionId: systemRole === 'section_viewer' ? assigned.scope : '',
+      officerScopes: systemRole === 'case_officer' ? [assigned.scope] : [],
+    };
+  }
+
   function migratePeriod(period, leafIds, source) {
     const scopes = new Set();
     const pending = new Set(period.pendingScopeIds || []);
     for (const id of period.scopeIds) {
       if (leafIds.has(id)) scopes.add(id);
-      else if (!Array.isArray(period.pendingScopeIds) && source?.policyRole === 'asia_01' &&
+      else if (!Array.isArray(period.pendingScopeIds) && source?.officerScopes?.includes('asia_01') &&
           legacyAsianScopes[source.id] === id && leafIds.has('asia_01')) scopes.add('asia_01');
       else pending.add(id);
     }
     return { ...period, scopeIds: [...scopes], pendingScopeIds: [...pending] };
   }
 
-  App.organizationPolicy = { tree, roles, migrateAccount, migratePeriod };
+  App.organizationPolicy = { tree, roles, systemRoles, accountAssignment, migratePeriod };
 })(window);

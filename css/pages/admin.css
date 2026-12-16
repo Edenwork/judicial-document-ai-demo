@@ -538,6 +538,38 @@
     font-weight: var(--font-weight-bold);
 }
 
+.permission-matrix tbody td[data-role-scope] {
+    color: var(--color-text-primary);
+    font-weight: var(--font-weight-regular);
+}
+
+.permission-role-trigger {
+    padding: var(--spacing-4) var(--spacing-8);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-brand-700);
+    font-weight: var(--font-weight-bold);
+}
+
+.permission-role-trigger:hover,
+.permission-role-trigger[aria-pressed="true"] {
+    background: var(--color-brand-50);
+    border-color: var(--color-brand-200);
+}
+
+.permission-role-note {
+    display: block;
+    margin: var(--spacing-4) var(--spacing-8) 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-regular);
+}
+
+.permission-role-controls .form-select {
+    max-width: 24rem;
+}
+
 .permission-denied {
     color: var(--color-text-faint);
 }

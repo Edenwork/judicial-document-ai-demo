@@ -85,6 +85,14 @@
 .delegation-filters label { min-width: 0; }
 .delegation-filters select { text-overflow: ellipsis; }
 .delegation-options { max-height: 12rem; overflow-y: auto; }
+.account-officer-scopes {
+  display: grid;
+  min-width: 0;
+  gap: var(--spacing-8);
+  padding: var(--spacing-12);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+}
 .account-form label.delegation-option {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
