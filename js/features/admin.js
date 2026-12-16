@@ -1032,10 +1032,14 @@
       currentAuditPage = 1;
       renderAuditTable();
     }
-    App.openPasswordChange = () => Security.password('change', '', id => {
-      recordAccount('密碼變更（流程示範）', { id, name: id });
-      App.showToast('密碼變更流程示範完成，已加入示範日誌；未變更真實密碼。');
-    });
+    App.openPasswordChange = () => {
+      let account = '';
+      try { account = global.DemoCredentials.currentAccount() || ''; } catch { /* Direct preview supports the existing demonstration. */ }
+      Security.password('change', account, id => {
+        recordAccount('密碼變更（流程示範）', { id, name: id });
+        App.showToast(account ? '示範密碼已變更。' : '密碼變更流程示範完成，已加入示範日誌；未變更真實密碼。');
+      }, { manageCredential: Boolean(account) });
+    };
 
     function setupDelegationEditor(form, account) {
       const section = form.querySelector('[data-delegation]');
