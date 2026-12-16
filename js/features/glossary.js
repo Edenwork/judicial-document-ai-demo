@@ -88,6 +88,9 @@
       <label for="glossaryShortName">術語（短名稱） <span aria-hidden="true">*</span></label>
       <input class="form-control" id="glossaryShortName" required maxlength="200" autocomplete="off">
       <p class="subtle small">每筆填寫一個短名稱；相同長名稱可新增不同的短名稱。</p>
+      <label for="glossaryRemarks">備註（選填）</label>
+      <textarea class="form-control" id="glossaryRemarks" rows="2" aria-describedby="glossaryRemarksHint"></textarea>
+      <p class="subtle small mt-2" id="glossaryRemarksHint">相同長名稱的所有短名稱共用這份備註。</p>
       <p class="glossary-error" role="alert" id="glossaryError"></p>
       <div class="glossary-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-cancel>取消</button><button type="submit" class="btn btn-primary">儲存</button></div>
     </form>`;
@@ -117,17 +120,42 @@
       rows = next;
       return true;
     }
+    const modalRemarks = dialog.querySelector("#glossaryRemarks");
+    const modalDrafts = new Map();
+    let newNameRemarks;
+    function syncRemarks() {
+      const key = normalize(longInput.value);
+      const existing = rows.find(row => normalize(row.longName) === key);
+      const original = rows[editingIndex];
+      modalRemarks.value = modalDrafts.get(key) ?? remarkDrafts.get(key) ?? existing?.remarks
+        ?? newNameRemarks ?? modalDrafts.get(normalize(original?.longName ?? "")) ?? original?.remarks ?? "";
+    }
+    longInput.addEventListener("input", syncRemarks);
+    modalRemarks.addEventListener("input", () => {
+      const key = normalize(longInput.value);
+      if (rows.some(row => normalize(row.longName) === key)) modalDrafts.set(key, modalRemarks.value);
+      else newNameRemarks = modalRemarks.value;
+    });
+    function withRemarks(list, key, remarks) {
+      return list.map(row => normalize(row.longName) === key ? { ...row, remarks } : row);
+    }
+    function clearRemovedDraft(key) {
+      if (!rows.some(row => normalize(row.longName) === key)) remarkDrafts.delete(key);
+    }
     function loadSelectedAlias() {
       editingIndex = Number(editAlias.value);
       const term = rows[editingIndex];
       longInput.value = term.longName;
       shortInput.value = term.shortName;
+      syncRemarks();
       error.textContent = "";
     }
     editAlias.addEventListener("change", loadSelectedAlias);
 
     function openEditor(aliases) {
       form.reset();
+      modalDrafts.clear();
+      newNameRemarks = undefined;
       error.textContent = "";
       editingIndex = null;
       editChoice.hidden = aliases === null;
@@ -185,15 +213,66 @@
         });
         shortCell.append(badges);
         const remarksCell = document.createElement("td");
-        const remarksInput = document.createElement("textarea");
-        const remarkKey = normalize(longName);
-        remarksInput.className = "form-control glossary-remarks";
-        remarksInput.rows = 1;
-        remarksInput.placeholder = "輸入備註";
-        remarksInput.setAttribute("aria-label", "備註：" + longName);
-        remarksInput.value = remarkDrafts.has(remarkKey) ? remarkDrafts.get(remarkKey) : rows[aliases[0].index].remarks;
-        remarksInput.addEventListener("input", () => remarkDrafts.set(remarkKey, remarksInput.value));
-        remarksCell.append(remarksInput);
+        const key = normalize(longName);
+        let saved = rows[aliases[0].index].remarks;
+        const preview = document.createElement("button");
+        preview.type = "button";
+        preview.className = "glossary-remark-preview";
+        preview.addEventListener("click", () => editRemarks(true));
+        function showRemarks(focus) {
+          remarkDrafts.delete(key);
+          preview.textContent = saved.trim() ? saved : "新增備註";
+          preview.classList.toggle("is-empty", !saved.trim());
+          preview.setAttribute("aria-label", (saved.trim() ? "編輯備註：" + saved : "新增備註") + "（" + longName + "）");
+          remarksCell.replaceChildren(preview);
+          if (focus) preview.focus();
+        }
+        function editRemarks(focus) {
+          const editor = document.createElement("div");
+          editor.className = "glossary-remark-editor";
+          const field = document.createElement("textarea");
+          field.className = "form-control";
+          field.rows = 2;
+          field.setAttribute("aria-label", "備註：" + longName);
+          field.value = remarkDrafts.get(key) ?? saved;
+          const controls = document.createElement("div");
+          controls.className = "glossary-remark-controls";
+          function action(label, icon, handler) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "icon-btn";
+            button.title = label;
+            button.setAttribute("aria-label", label + "：" + longName);
+            button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}"/></svg>`;
+            button.addEventListener("click", handler);
+            controls.append(button);
+          }
+          action("儲存備註", "m5 12 4 4L19 6", () => {
+            if (!persist(withRemarks(rows, key, field.value), status)) return;
+            saved = field.value;
+            showRemarks(true);
+            status.textContent = "已儲存「" + longName + "」的備註。";
+          });
+          action("取消編輯備註", "M6 6l12 12M18 6 6 18", () => showRemarks(true));
+          function updateControls() {
+            controls.hidden = field.value === saved;
+            if (controls.hidden) remarkDrafts.delete(key);
+            else remarkDrafts.set(key, field.value);
+          }
+          field.addEventListener("input", updateControls);
+          field.addEventListener("blur", () => {
+            if (controls.hidden) showRemarks(false);
+          });
+          field.addEventListener("keydown", event => {
+            if (event.key === "Escape" && !event.isComposing) showRemarks(true);
+          });
+          updateControls();
+          editor.append(field, controls);
+          remarksCell.replaceChildren(editor);
+          if (focus) field.focus();
+        }
+        if (remarkDrafts.has(key)) editRemarks(false);
+        else showRemarks(false);
         const actions = document.createElement("td");
         const group = document.createElement("div");
         group.className = "glossary-row-actions";
@@ -214,30 +293,6 @@
           });
           group.append(button);
         });
-        const save = document.createElement("button");
-        save.type = "button";
-        save.className = "btn btn-sm btn-outline-secondary glossary-save-remarks";
-        save.title = "儲存備註";
-        save.setAttribute("aria-label", "儲存備註：" + longName);
-        save.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
-        save.addEventListener("click", () => {
-          const indexes = new Set(aliases.map(alias => alias.index));
-          const next = rows.map((term, index) => indexes.has(index) ? { ...term, remarks: remarksInput.value } : term);
-          if (!persist(next, status)) return;
-          remarkDrafts.delete(remarkKey);
-          status.textContent = "已儲存「" + longName + "」的備註。";
-          save.classList.add("is-saved");
-          save.disabled = true;
-          save.title = "已儲存";
-          save.setAttribute("aria-label", "備註已儲存：" + longName);
-          global.setTimeout(() => {
-            save.classList.remove("is-saved");
-            save.disabled = false;
-            save.title = "儲存備註";
-            save.setAttribute("aria-label", "儲存備註：" + longName);
-          }, 800);
-        });
-        group.append(save);
         actions.append(group);
         row.append(nameCell, shortCell, remarksCell, actions);
         body.append(row);
@@ -267,22 +322,27 @@
     form.addEventListener("submit", event => {
       event.preventDefault();
       const term = { ...(editingIndex === null ? {} : rows[editingIndex]), longName: longInput.value.trim(), shortName: shortInput.value.trim() };
-      const existingGroup = rows.find(row => normalize(row.longName) === normalize(term.longName));
-      term.remarks = existingGroup ? existingGroup.remarks : (term.remarks || "");
+      const key = normalize(term.longName);
+      const previousKey = editingIndex === null ? null : normalize(rows[editingIndex].longName);
+      term.remarks = modalRemarks.value;
       if (!term.longName || !term.shortName) { error.textContent = "請填寫長名稱及短名稱，不能只有空白。"; return; }
       if (rows.some((row, index) => index !== editingIndex && normalize(row.longName) === normalize(term.longName) && normalize(row.shortName) === normalize(term.shortName))) {
         error.textContent = "此長名稱與短名稱的對照已存在。"; return;
       }
       const next = rows.slice();
       if (editingIndex === null) next.unshift(term); else next[editingIndex] = term;
-      if (!persist(next, error)) return;
+      if (!persist(withRemarks(next, key, term.remarks), error)) return;
+      remarkDrafts.delete(key);
+      if (previousKey) clearRemovedDraft(previousKey);
       if (editingIndex === null) { input.value = ""; currentPage = 1; }
       dialog.close();
       render();
       status.textContent = editingIndex === null ? "已新增詞彙。" : "已儲存詞彙修改。";
     });
     deletion.querySelector("[data-confirm]").addEventListener("click", () => {
+      const key = normalize(rows[deletingIndex].longName);
       if (!persist(rows.filter((_, index) => index !== deletingIndex), deleteError)) return;
+      clearRemovedDraft(key);
       deletion.close();
       render();
       status.textContent = "已刪除詞彙。";
