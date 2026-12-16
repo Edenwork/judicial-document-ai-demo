@@ -276,9 +276,10 @@
 
 .permission-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(300px, .8fr);
-    align-items: start;
-    margin-bottom: var(--spacing-14);    gap: var(--spacing-14);}
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: var(--spacing-14);
+    gap: var(--spacing-14);
+}
 
 .organization-tree {
     min-height: 420px;
@@ -539,12 +540,6 @@
 
 .permission-denied {
     color: var(--color-text-faint);
-}
-
-@media (max-width: 1180px) {
-    .permission-layout {
-        grid-template-columns: 1fr;
-    }
 }
 
 @media (max-width: 900px) {
