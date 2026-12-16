@@ -81,16 +81,21 @@
       <h3 id="glossaryDialogTitle">新增詞彙</h3>
       <div id="glossaryEditChoice" class="mb-3" hidden>
         <label for="glossaryEditAlias">選擇要編輯的短名稱</label>
-        <select class="form-select" id="glossaryEditAlias"></select>
+        <div class="glossary-edit-choice-controls">
+          <select class="form-select" id="glossaryEditAlias"></select>
+          <button type="button" class="btn btn-outline-secondary" id="glossaryAddAlias">＋ 新增短名稱</button>
+        </div>
       </div>
       <label for="glossaryLongName">術語（長名稱） <span aria-hidden="true">*</span></label>
       <input class="form-control" id="glossaryLongName" required maxlength="200" autocomplete="off">
       <label for="glossaryShortName">術語（短名稱） <span aria-hidden="true">*</span></label>
       <input class="form-control" id="glossaryShortName" required maxlength="200" autocomplete="off">
-      <p class="subtle small">每筆填寫一個短名稱；相同長名稱可新增不同的短名稱。</p>
-      <label for="glossaryRemarks">備註（選填）</label>
-      <textarea class="form-control" id="glossaryRemarks" rows="2" aria-describedby="glossaryRemarksHint"></textarea>
-      <p class="subtle small mt-2" id="glossaryRemarksHint">相同長名稱的所有短名稱共用這份備註。</p>
+      <p class="subtle small" id="glossaryShortNameHint">每筆填寫一個短名稱；相同長名稱可新增不同的短名稱。</p>
+      <div id="glossaryRemarksGroup">
+        <label for="glossaryRemarks">備註（選填）</label>
+        <textarea class="form-control" id="glossaryRemarks" rows="2" aria-describedby="glossaryRemarksHint"></textarea>
+        <p class="subtle small mt-2" id="glossaryRemarksHint">相同長名稱的所有短名稱共用這份備註。</p>
+      </div>
       <p class="glossary-error" role="alert" id="glossaryError"></p>
       <div class="glossary-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-cancel>取消</button><button type="submit" class="btn btn-primary">儲存</button></div>
     </form>`;
@@ -109,6 +114,7 @@
     const shortInput = dialog.querySelector("#glossaryShortName");
     const editChoice = dialog.querySelector("#glossaryEditChoice");
     const editAlias = dialog.querySelector("#glossaryEditAlias");
+    const addAliasButton = dialog.querySelector("#glossaryAddAlias");
     const deleteChoice = deletion.querySelector("#glossaryDeleteChoice");
     const deleteAlias = deletion.querySelector("#glossaryDeleteAlias");
     const deleteTarget = deletion.querySelector(".glossary-delete-target");
@@ -122,6 +128,7 @@
     }
     const modalRemarks = dialog.querySelector("#glossaryRemarks");
     const modalDrafts = new Map();
+    const aliasDrafts = new Map();
     let newNameRemarks;
     function syncRemarks() {
       const key = normalize(longInput.value);
@@ -142,24 +149,53 @@
     function clearRemovedDraft(key) {
       if (!rows.some(row => normalize(row.longName) === key)) remarkDrafts.delete(key);
     }
-    function loadSelectedAlias() {
-      editingIndex = Number(editAlias.value);
-      const term = rows[editingIndex];
-      longInput.value = term.longName;
-      shortInput.value = term.shortName;
-      syncRemarks();
+    function setAddAliasMode(enabled) {
+      longInput.readOnly = enabled;
+      editAlias.disabled = enabled;
+      addAliasButton.textContent = enabled ? "返回編輯" : "＋ 新增短名稱";
+      longInput.labels[0].querySelector("span").hidden = enabled;
+      dialog.querySelector("#glossaryShortNameHint").hidden = enabled;
+      dialog.querySelector("#glossaryRemarksGroup").hidden = enabled;
+    }
+    function loadSelectedAlias(adding = false) {
+      editingIndex = adding ? null : Number(editAlias.value);
+      setAddAliasMode(adding);
+      const draft = aliasDrafts.get(editingIndex);
+      if (adding) {
+        longInput.value = rows[Number(editAlias.value)].longName;
+        shortInput.value = draft?.shortName ?? "";
+      } else {
+        const term = draft ?? rows[editingIndex];
+        longInput.value = term.longName;
+        shortInput.value = term.shortName;
+        syncRemarks();
+      }
       error.textContent = "";
     }
-    editAlias.addEventListener("change", loadSelectedAlias);
+    function saveAliasDraft() {
+      aliasDrafts.set(editingIndex, { longName: longInput.value, shortName: shortInput.value });
+    }
+    editAlias.addEventListener("change", () => {
+      saveAliasDraft();
+      loadSelectedAlias();
+    });
+    addAliasButton.addEventListener("click", () => {
+      const adding = !editAlias.disabled;
+      saveAliasDraft();
+      loadSelectedAlias(adding);
+      if (adding) shortInput.focus();
+    });
 
-    function openEditor(aliases) {
+    function openEditor(aliases = null) {
       form.reset();
       modalDrafts.clear();
+      aliasDrafts.clear();
       newNameRemarks = undefined;
       error.textContent = "";
       editingIndex = null;
+      setAddAliasMode(false);
       editChoice.hidden = aliases === null;
-      dialog.querySelector("h3").textContent = aliases === null ? "新增詞彙" : "編輯詞彙";
+      dialog.querySelector("h3").textContent = aliases ? "編輯詞彙" : "新增詞彙";
       editAlias.replaceChildren();
       if (aliases !== null) {
         editAlias.append(...aliases.map(({ shortName, index }) => new Option(shortName, index)));
@@ -183,7 +219,7 @@
       deletion.showModal();
     }
 
-    function render() {
+    function render(focusEditKey) {
       const query = normalize(input.value);
       const groups = new Map();
       rows.forEach((term, index) => {
@@ -247,13 +283,13 @@
             button.addEventListener("click", handler);
             controls.append(button);
           }
+          action("取消編輯備註", "M6 6l12 12M18 6 6 18", () => showRemarks(true));
           action("儲存備註", "m5 12 4 4L19 6", () => {
             if (!persist(withRemarks(rows, key, field.value), status)) return;
             saved = field.value;
             showRemarks(true);
             status.textContent = "已儲存「" + longName + "」的備註。";
           });
-          action("取消編輯備註", "M6 6l12 12M18 6 6 18", () => showRemarks(true));
           function updateControls() {
             controls.hidden = field.value === saved;
             if (controls.hidden) remarkDrafts.delete(key);
@@ -296,6 +332,7 @@
         actions.append(group);
         row.append(nameCell, shortCell, remarksCell, actions);
         body.append(row);
+        if (focusEditKey === key) group.querySelector("button").focus();
       });
       count.textContent = query ? "顯示 " + matches.length + " / " + groups.size + " 筆" : "共 " + groups.size + " 筆";
       empty.hidden = matches.length !== 0;
@@ -317,7 +354,7 @@
       }
       App.renderIcons?.();
     }
-    add.addEventListener("click", () => openEditor(null));
+    add.addEventListener("click", () => openEditor());
     [dialog, deletion].forEach(modal => modal.querySelector("[data-cancel]").addEventListener("click", () => modal.close()));
     form.addEventListener("submit", event => {
       event.preventDefault();
@@ -328,6 +365,14 @@
       if (!term.longName || !term.shortName) { error.textContent = "請填寫長名稱及短名稱，不能只有空白。"; return; }
       if (rows.some((row, index) => index !== editingIndex && normalize(row.longName) === normalize(term.longName) && normalize(row.shortName) === normalize(term.shortName))) {
         error.textContent = "此長名稱與短名稱的對照已存在。"; return;
+      }
+      if (longInput.readOnly) {
+        term.remarks = rows.find(row => normalize(row.longName) === key).remarks;
+        if (!persist([...rows, term], error)) return;
+        dialog.close();
+        render(key);
+        status.textContent = "已新增短名稱。";
+        return;
       }
       const next = rows.slice();
       if (editingIndex === null) next.unshift(term); else next[editingIndex] = term;

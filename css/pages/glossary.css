@@ -74,12 +74,18 @@
 }
 .glossary-remark-editor textarea { min-width: 0; resize: vertical; }
 .glossary-remark-controls[hidden] { display: none; }
-.glossary-remark-controls button:first-child { color: var(--color-action-primary); }
+.glossary-remark-controls button:last-child { color: var(--color-action-primary); }
 .glossary-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; padding: 28px; border: 1px solid var(--color-border-default); border-radius: 16px; color: var(--color-text-primary); background: var(--color-surface-primary); box-shadow: 0 16px 64px #0003; }
 .glossary-dialog::backdrop { background: #16253d80; }
 .glossary-dialog h3 { font-size: 20px; margin: 0 0 24px; }
 .glossary-dialog label { display: block; margin-bottom: 8px; font-weight: 600; }
 .glossary-dialog input { margin-bottom: 20px; }
+.glossary-edit-choice-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--spacing-8);
+}
+.glossary-edit-choice-controls .btn { white-space: nowrap; }
 .glossary-dialog-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
 .glossary-error { color: #b42318; }
 .glossary-error:empty { display: none; }
