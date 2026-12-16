@@ -743,8 +743,9 @@
           const description = describeDelegation(proxy?.name || id, principal, period.sourceId);
           const state = Delegation.status(period, principal, proxy, today);
           const status = state + (period.pendingScopeIds.length && state !== '權限待確認' ? ' · 權限待確認' : '');
-          const summary = '<li>' + escapeHtml(description) + '<small>' +
-            escapeHtml(period.start.replaceAll('-', '/') + ' 至 ' + period.end.replaceAll('-', '/') + ' · ' + status) + '</small></li>';
+          const summary = '<li>' + escapeHtml(description) + '<small><span>' +
+            escapeHtml(period.start.replaceAll('-', '/')) + '</span> 至 <span>' +
+            escapeHtml(period.end.replaceAll('-', '/')) + '</span> · <span>' + escapeHtml(status) + '</span></small></li>';
           for (const accountId of new Set([period.sourceId, id])) {
             if (!summaries.has(accountId)) summaries.set(accountId, []);
             summaries.get(accountId).push(summary);
