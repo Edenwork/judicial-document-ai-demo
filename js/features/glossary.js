@@ -83,7 +83,10 @@
         <label for="glossaryEditAlias">選擇要編輯的短名稱</label>
         <div class="glossary-edit-choice-controls">
           <select class="form-select" id="glossaryEditAlias"></select>
-          <button type="button" class="btn btn-outline-secondary" id="glossaryAddAlias">＋ 新增短名稱</button>
+          <div class="glossary-edit-choice-buttons">
+            <button type="button" class="btn btn-outline-secondary" id="glossaryAddAlias">＋ 新增短名稱</button>
+            <button type="button" class="btn btn-outline-danger" id="glossaryRemoveAlias">刪除短名稱</button>
+          </div>
         </div>
       </div>
       <label for="glossaryLongName">術語（長名稱） <span aria-hidden="true">*</span></label>
@@ -107,7 +110,7 @@
         <label for="glossaryDeleteAlias">選擇要刪除的短名稱</label>
         <select class="form-select" id="glossaryDeleteAlias"></select>
       </div>
-      <p>確定要刪除以下對照嗎？此操作無法復原。</p><p class="glossary-delete-target"></p><p class="glossary-error" role="alert"></p><div class="glossary-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-cancel autofocus>取消</button><button type="button" class="btn btn-danger" data-confirm>確認刪除</button></div>`;
+      <p>確定要刪除以下對照嗎？此操作無法復原。</p><p class="glossary-delete-target"></p><p id="glossaryLastAliasHint" class="subtle small" hidden>這是最後一個短名稱。刪除後，這筆詞彙及其備註也會一併移除。</p><p class="glossary-error" role="alert"></p><div class="glossary-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-cancel autofocus>取消</button><button type="button" class="btn btn-danger" data-confirm>確認刪除</button></div>`;
     page.append(dialog, deletion);
     const form = dialog.querySelector("form");
     const longInput = dialog.querySelector("#glossaryLongName");
@@ -115,6 +118,7 @@
     const editChoice = dialog.querySelector("#glossaryEditChoice");
     const editAlias = dialog.querySelector("#glossaryEditAlias");
     const addAliasButton = dialog.querySelector("#glossaryAddAlias");
+    const removeAliasButton = dialog.querySelector("#glossaryRemoveAlias");
     const deleteChoice = deletion.querySelector("#glossaryDeleteChoice");
     const deleteAlias = deletion.querySelector("#glossaryDeleteAlias");
     const deleteTarget = deletion.querySelector(".glossary-delete-target");
@@ -152,6 +156,7 @@
     function setAddAliasMode(enabled) {
       longInput.readOnly = enabled;
       editAlias.disabled = enabled;
+      removeAliasButton.disabled = enabled;
       addAliasButton.textContent = enabled ? "返回編輯" : "＋ 新增短名稱";
       longInput.labels[0].querySelector("span").hidden = enabled;
       dialog.querySelector("#glossaryShortNameHint").hidden = enabled;
@@ -208,15 +213,43 @@
       deletingIndex = Number(deleteAlias.value);
       const term = rows[deletingIndex];
       deleteTarget.textContent = term.longName + "／" + term.shortName;
+      const key = normalize(term.longName);
+      deletion.querySelector("#glossaryLastAliasHint").hidden = rows.some((row, index) =>
+        index !== deletingIndex && normalize(row.longName) === key);
       deleteError.textContent = "";
     }
     deleteAlias.addEventListener("change", updateDeleteTarget);
 
     function openDeletion(aliases) {
+      deletion.querySelector("h3").textContent = dialog.open ? "刪除短名稱" : "刪除詞彙";
       deleteChoice.hidden = aliases.length === 1;
       deleteAlias.replaceChildren(...aliases.map(({ shortName, index }) => new Option(shortName, index)));
       updateDeleteTarget();
       deletion.showModal();
+    }
+
+    removeAliasButton.addEventListener("click", () => {
+      if (editingIndex === null) return;
+      openDeletion([{ shortName: rows[editingIndex].shortName, index: editingIndex }]);
+    });
+
+    function refreshEditorAfterDeletion(indexRemoved) {
+      const selectedPosition = editAlias.selectedIndex;
+      editAlias.options[selectedPosition].remove();
+      for (const option of editAlias.options) {
+        const index = Number(option.value);
+        if (index > indexRemoved) option.value = index - 1;
+      }
+      const drafts = [...aliasDrafts];
+      aliasDrafts.clear();
+      for (const [index, draft] of drafts) {
+        if (index === indexRemoved) continue;
+        const updatedIndex = index !== null && index > indexRemoved ? index - 1 : index;
+        aliasDrafts.set(updatedIndex, draft);
+      }
+      editAlias.selectedIndex = Math.min(selectedPosition, editAlias.options.length - 1);
+      loadSelectedAlias();
+      editAlias.focus();
     }
 
     function render(focusEditKey) {
@@ -386,11 +419,20 @@
     });
     deletion.querySelector("[data-confirm]").addEventListener("click", () => {
       const key = normalize(rows[deletingIndex].longName);
+      const fromEditor = dialog.open;
       if (!persist(rows.filter((_, index) => index !== deletingIndex), deleteError)) return;
       clearRemovedDraft(key);
       deletion.close();
+      if (fromEditor) {
+        if (editAlias.options.length > 1) {
+          refreshEditorAfterDeletion(deletingIndex);
+        } else {
+          dialog.close();
+          input.focus();
+        }
+      }
       render();
-      status.textContent = "已刪除詞彙。";
+      status.textContent = fromEditor ? "已刪除短名稱。" : "已刪除詞彙。";
     });
     pagination.querySelector('[data-direction="prev"]').addEventListener("click", () => { currentPage--; render(); });
     pagination.querySelector('[data-direction="next"]').addEventListener("click", () => { currentPage++; render(); });

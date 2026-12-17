@@ -85,7 +85,16 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--spacing-8);
 }
-.glossary-edit-choice-controls .btn { white-space: nowrap; }
+.glossary-edit-choice-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--spacing-8);
+}
+.glossary-edit-choice-buttons .btn { white-space: nowrap; }
+@media (max-width: 480px) {
+    .glossary-edit-choice-controls { grid-template-columns: minmax(0, 1fr); }
+}
 .glossary-dialog-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
 .glossary-error { color: #b42318; }
 .glossary-error:empty { display: none; }
