@@ -463,7 +463,7 @@
         const ids = new Set(nodes.map(node => node.id));
         if (tree.id === initialOrganization.id && ids.size === nodes.length &&
           nodes.every(node => typeof node.name === "string" && /^[a-zA-Z0-9_-]+$/.test(node.id) &&
-            ['department', 'section', 'division', 'leaf'].includes(node.type))) saved = tree;
+            ['department', 'section', 'division', 'leaf'].includes(node.type))) saved = Policy.upgradeTree(tree);
       }
     } catch { /* Use the built-in demo when stored data is unavailable. */ }
     try {
@@ -771,8 +771,9 @@
     }
 
     function renderOrganizationBranch(node) {
+      const list = node.children.every(child => child.type === 'leaf') ? '<ul class="organization-members">' : '<ul>';
       const children = node.children.length
-        ? "<ul>" + node.children.map(renderOrganizationBranch).join("") + "</ul>"
+        ? list + node.children.map(renderOrganizationBranch).join("") + "</ul>"
         : "";
       return '<li><button class="organization-node" data-organization-id="' + node.id +
         '" type="button">' + escapeHtml(node.name) + "</button>" + children + "</li>";

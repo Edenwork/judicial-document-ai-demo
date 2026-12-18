@@ -5,19 +5,62 @@
   function node(id, name, type, children = [], demoOnly = false) {
     return { id, name, type, children, demoOnly, enabled: true };
   }
-  const leaf = (id, name, demoOnly = false) => node(id, name, 'leaf', [], demoOnly);
+  const numberedLeaves = (prefix, name, count) => Array.from({ length: count }, (_, index) =>
+    node(prefix + '_' + String(index + 1).padStart(2, '0'), name + (index + 1), 'leaf'));
   const tree = node('department', '國兩司', 'department', [
-    node('cross_strait', '兩岸科', 'section', [leaf('cross_strait_01', '兩岸科承辦角色（示意）', true)]),
+    node('cross_strait', '兩岸科', 'section', numberedLeaves('cross_strait', '兩岸', 5)),
     node('international', '國際科', 'section', [
-      node('asia', '亞洲股', 'division', [leaf('asia_01', '亞一（示意）', true)]),
-      node('europe', '歐洲股', 'division', [leaf('europe_01', '歐一（示意）', true)]),
-      node('america', '美洲股', 'division', [
-        leaf('america_01', '美一'), leaf('america_02', '美二'), leaf('america_03', '美三'),
-      ]),
-      node('oceania', '大洋洲股', 'division', [leaf('oceania_01', '大洋洲股承辦角色（示意）', true)]),
-      node('africa', '非洲股', 'division', [leaf('africa_01', '非洲股承辦角色（示意）', true)]),
+      node('america', '美洲股', 'division', numberedLeaves('america', '美洲', 3)),
+      node('europe', '歐洲股', 'division', numberedLeaves('europe', '歐洲', 2)),
+      node('africa', '非洲股', 'division', numberedLeaves('africa', '非洲', 3)),
+      node('asia', '亞洲股', 'division', numberedLeaves('asia', '亞洲', 2)),
+      node('oceania', '大洋洲股', 'division', numberedLeaves('oceania', '大洋洲', 2)),
     ]),
   ]);
+  tree.version = 3;
+
+  // Upgrade the previous built-in organization while retaining locally edited nodes.
+  const oldNames = {
+    cross_strait_01: '兩岸科承辦角色（示意）',
+    asia_01: '亞一（示意）',
+    europe_01: '歐一（示意）',
+    america_01: '美一', america_02: '美二', america_03: '美三',
+    oceania_01: '大洋洲股承辦角色（示意）',
+    africa_01: '非洲股承辦角色（示意）',
+  };
+  const formerIds = new Set(['department', 'cross_strait', 'international', 'asia', 'europe', 'america', 'oceania', 'africa', ...Object.keys(oldNames)]);
+
+  function upgradeTree(saved) {
+    if (saved.version === tree.version) return saved;
+    function upgrade(current, defaults) {
+      if (oldNames[current.id] === current.name) {
+        current.name = defaults.name;
+        current.demoOnly = false;
+      }
+      for (const child of defaults.children) {
+        const existing = current.children.find(item => item.id === child.id);
+        if (existing) upgrade(existing, child);
+        else if (!formerIds.has(child.id)) current.children.push(JSON.parse(JSON.stringify(child)));
+      }
+      const order = defaults.children.map(child => child.id);
+      current.children.sort((a, b) => {
+        const rank = id => order.includes(id) ? order.indexOf(id) : order.length;
+        return rank(a.id) - rank(b.id);
+      });
+    }
+    if (saved.version === 2) {
+      const international = saved.children.find(child => child.id === 'international');
+      if (international) {
+        international.children = international.children.filter(child => child.id !== 'international_special');
+        const asia = international.children.find(child => child.id === 'asia');
+        if (asia) asia.children = asia.children.filter(child => child.id !== 'asia_taiwan_request');
+      }
+    } else {
+      upgrade(saved, tree);
+    }
+    saved.version = tree.version;
+    return saved;
+  }
   const role = (id, name, type, scope) => ({ id, name, type, scope });
   const managers = [
     role('director', '司長', 'department_viewer', 'department'),
@@ -90,5 +133,5 @@
     return { ...period, scopeIds: [...scopes], pendingScopeIds: [...pending] };
   }
 
-  App.organizationPolicy = { tree, roles, systemRoles, accountAssignment, migratePeriod };
+  App.organizationPolicy = { tree, upgradeTree, roles, systemRoles, accountAssignment, migratePeriod };
 })(window);
