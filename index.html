@@ -752,7 +752,6 @@
             <div>
               <div class="case-overview-title">
                 <h2 id="case-overview-heading">案件統計</h2>
-                <span class="case-overview-source">示範資料</span>
               </div>
               <p>依期間查看文件上傳、建檔清單與類型分布。</p>
             </div>
@@ -768,34 +767,34 @@
             </div>
           </div>
 
-          <form class="panel case-overview-filters" aria-label="統計期間">
-            <fieldset class="case-overview-granularity">
-              <legend>統計粒度</legend>
-              <div class="case-overview-segments">
-                <input type="radio" name="case-overview-granularity" id="case-overview-by-year" value="year">
-                <label for="case-overview-by-year">年</label>
-                <input type="radio" name="case-overview-granularity" id="case-overview-by-month" value="month" checked>
-                <label for="case-overview-by-month">月</label>
-                <input type="radio" name="case-overview-granularity" id="case-overview-by-day" value="day">
-                <label for="case-overview-by-day">日</label>
-                <input type="radio" name="case-overview-granularity" id="case-overview-by-range" value="range">
-                <label for="case-overview-by-range">區間</label>
+          <section class="panel case-overview-section" id="case-overview-file-results" aria-labelledby="case-overview-files-heading">
+            <form class="case-overview-filters" aria-label="統計期間">
+              <fieldset class="case-overview-granularity">
+                <legend>統計粒度</legend>
+                <div class="case-overview-segments">
+                  <input type="radio" name="case-overview-granularity" id="case-overview-by-year" value="year">
+                  <label for="case-overview-by-year">年</label>
+                  <input type="radio" name="case-overview-granularity" id="case-overview-by-month" value="month" checked>
+                  <label for="case-overview-by-month">月</label>
+                  <input type="radio" name="case-overview-granularity" id="case-overview-by-day" value="day">
+                  <label for="case-overview-by-day">日</label>
+                  <input type="radio" name="case-overview-granularity" id="case-overview-by-range" value="range">
+                  <label for="case-overview-by-range">區間</label>
+                </div>
+              </fieldset>
+              <div class="case-overview-date-fields" id="case-overview-calendar-fields">
+                <label>年份<select class="form-select" id="case-overview-year"></select></label>
+                <label id="case-overview-month-field">月份<select class="form-select" id="case-overview-month"></select></label>
+                <label id="case-overview-day-field" hidden>日期<select class="form-select" id="case-overview-day"></select></label>
               </div>
-            </fieldset>
-            <div class="case-overview-date-fields" id="case-overview-calendar-fields">
-              <label>年份<select class="form-select" id="case-overview-year"></select></label>
-              <label id="case-overview-month-field">月份<select class="form-select" id="case-overview-month"></select></label>
-              <label id="case-overview-day-field" hidden>日期<select class="form-select" id="case-overview-day"></select></label>
-            </div>
-            <div class="case-overview-date-fields" id="case-overview-range-fields" hidden>
-              <label>起日<input type="date" class="form-control" id="case-overview-range-start" aria-describedby="case-overview-range-error"></label>
-              <label>迄日<input type="date" class="form-control" id="case-overview-range-end" aria-describedby="case-overview-range-error"></label>
-            </div>
-            <button class="btn btn-primary case-overview-confirm" type="submit">確認</button>
-            <p class="case-overview-range-error" id="case-overview-range-error" role="status" hidden></p>
-          </form>
+              <div class="case-overview-date-fields" id="case-overview-range-fields" hidden>
+                <label>起日<input type="date" class="form-control" id="case-overview-range-start" aria-describedby="case-overview-range-error"></label>
+                <label>迄日<input type="date" class="form-control" id="case-overview-range-end" aria-describedby="case-overview-range-error"></label>
+              </div>
+              <button class="btn btn-primary case-overview-confirm" type="submit">篩選</button>
+              <p class="case-overview-range-error" id="case-overview-range-error" role="status" hidden></p>
+            </form>
 
-          <section class="case-overview-section" id="case-overview-file-results" aria-labelledby="case-overview-files-heading">
             <div class="case-overview-section-heading">
               <h3 id="case-overview-files-heading">文件統計</h3>
               <p id="case-overview-period"></p>
@@ -828,7 +827,7 @@
               </article>
             </div>
           </section>
-          <section class="case-overview-section" id="case-overview-graph-results" aria-labelledby="case-overview-graph-heading">
+          <section class="panel case-overview-section" id="case-overview-graph-results" aria-labelledby="case-overview-graph-heading">
             <div class="case-overview-section-heading">
               <h3 id="case-overview-graph-heading">知識圖譜統計</h3>
               <p id="case-overview-graph-period"></p>

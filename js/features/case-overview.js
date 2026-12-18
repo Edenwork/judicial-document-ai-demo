@@ -46,7 +46,7 @@
     { date: "2026-11-16", main: 38, child: 149, entities: [57, 34, 21, 13], confirmed: 180, belongs: 149 },
     { date: "2026-11-25", main: 44, child: 173, entities: [64, 38, 24, 16], confirmed: 213, belongs: 173 },
   ];
-  const emptyGraph = { main: 0, child: 0, entities: [0, 0, 0, 0], confirmed: 0, belongs: 0 };
+  const latestGraph = graphSnapshots.at(-1);
 
   function datePart(number) {
     return String(number).padStart(2, "0");
@@ -193,9 +193,8 @@
       const documentCounts = kinds.map(({ label }) => kindCounts.get(label) || 0);
       renderDistribution("", kinds, documentCounts, "份");
 
-      const graphDate = periodEnd < latestDate ? periodEnd : latestDate;
-      const graph = graphSnapshots.findLast(({ date }) => date <= graphDate) || emptyGraph;
-      const graphPeriod = "累計至 " + graphDate.replaceAll("-", "/");
+      const graph = latestGraph;
+      const graphPeriod = "累計至 " + graph.date.replaceAll("-", "/");
       element("graph-period").textContent = graphPeriod;
       element("main-count").textContent = formatNumber.format(graph.main);
       element("child-count").textContent = formatNumber.format(graph.child);
