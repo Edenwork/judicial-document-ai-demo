@@ -134,7 +134,14 @@
   function openSettings() {
     try {
       const profile = credentials.sessionProfile();
-      if (!profile) return showStatus('請登入後再設定 Authenticator。');
+      if (!profile) {
+        return modal('Authenticator 設定', `
+          <p class="mb-0">請先登入 Demo，再設定 Authenticator。</p>
+          <div class="account-dialog-actions">
+            <button class="btn btn-outline-secondary" type="button" data-cancel>關閉</button>
+            <a class="btn btn-primary" href="login.html" autofocus>前往登入</a>
+          </div>`);
+      }
       const username = profile.id.toLowerCase();
       const binding = totp.readBinding(username);
       if (binding !== null) return showBoundSettings(username, binding);

@@ -1,11 +1,14 @@
 (function (global) {
   "use strict";
 
-  try {
-    if (!global.localStorage.getItem("judicial-demo-session")) {
-      global.location.replace("login.html");
-    }
-  } catch (error) {
-    // file:// 預覽若無法使用 localStorage，仍允許直接開啟主介面。
+  function requireSession() {
+    try {
+      if (global.DemoCredentials.currentAccount()) return;
+    } catch { /* A session must be readable to open the Demo workspace. */ }
+    global.location.replace("login.html");
   }
+
+  requireSession();
+  global.addEventListener("pageshow", requireSession);
+  global.addEventListener("storage", requireSession);
 })(window);
