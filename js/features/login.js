@@ -52,7 +52,7 @@
       return;
     }
     loginMessage.hidden = true;
-    resetDialog = global.AccountSecurity.verifyReset(token, ({ username, authorization }) => {
+    resetDialog = global.AccountSecurity.verifyReset(token, account, ({ username, authorization }) => {
       const passwordDialog = global.AccountSecurity.password("reset", username, id => {
         accountInput.value = credentials.emailForId(id);
         passwordInput.value = "";

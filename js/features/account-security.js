@@ -108,12 +108,20 @@
       },
     };
   }
-  function verifyReset(token, onVerified) {
+  function verifyReset(token, account, onVerified) {
+    const credentials = global.DemoCredentials;
+    const message = credentials.resetAuthenticatorMessage(account);
+    if (message) {
+      return modal('身分驗證', `
+        <p class="account-demo-note mb-0" role="status">${esc(message)}</p>
+        <div class="account-dialog-actions">
+          <button class="btn btn-primary" type="button" data-cancel>返回登入</button>
+        </div>`);
+    }
     const d = modal('身分驗證', `
       <form class="account-form" novalidate>
         <p class="mb-0" id="reset-code-instructions">請開啟已綁定的 Authenticator App，輸入目前顯示的 6 位數驗證碼。</p>
-        ${codeField('reset-code-instructions reset-code-demo reset-code-error', { autofocus: true })}
-        <p class="account-demo-note mb-0" id="reset-code-demo">示範驗證碼 <strong>${global.DemoCredentials.demoResetCode}</strong></p>
+        ${codeField('reset-code-instructions reset-code-error', { autofocus: true })}
         <p class="account-error" id="reset-code-error" role="alert" hidden></p>
         <div class="account-dialog-actions">
           <button class="btn btn-outline-secondary" type="button" data-cancel>取消</button>
@@ -122,20 +130,25 @@
       </form>`);
     const form = d.querySelector('form');
     const field = bindCodeField(form);
-    form.addEventListener('submit', e => {
+    const submit = form.querySelector('button[type=submit]');
+    form.addEventListener('submit', async e => {
       e.preventDefault();
+      if (submit.disabled) return;
       const code = field.read();
       if (!code) {
         field.showError('請輸入完整的 6 位數驗證碼。');
         return;
       }
       let result;
+      submit.disabled = true;
       try {
-        result = global.DemoCredentials.verifyResetCode(token, code);
+        result = await credentials.verifyResetCode(token, code);
       } catch {
-        field.showError('此瀏覽器暫時無法完成示範驗證，請稍後再試。');
-        return;
+        result = { error: '此瀏覽器暫時無法完成示範驗證，請稍後再試。' };
+      } finally {
+        submit.disabled = false;
       }
+      if (!d.open) return;
       if (result.error) {
         field.showError(result.error);
         return;

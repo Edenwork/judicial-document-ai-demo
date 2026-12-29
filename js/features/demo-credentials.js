@@ -8,7 +8,9 @@
   const resetKey = 'judicial-demo.password-reset.v1';
   const sessionKey = 'judicial-demo-session';
   const resetLifetime = 5 * 60_000;
-  const demoResetCode = '246810';
+  const totp = global.DemoTotp;
+  const invalidReset = '重設連結已失效，請從「忘記密碼」重新寄送。';
+  const missingAuthenticator = '此帳號尚未完成可用的 Authenticator 綁定，請聯繫系統管理員協助重設密碼。';
   const verifiedResets = new WeakMap();
   const initialAccounts = [
     { id: 'huang.jg', name: '黃建國', unit: '國兩司', orgId: 'directorate', role: '司長', lastLogin: '2026/08/20', status: '啟用' },
@@ -100,12 +102,23 @@
       ? link.username : null;
   }
 
-  function verifyResetCode(token, code) {
+  function resetAuthenticatorMessage(username) {
+    return totp.isUsableBinding(totp.readBinding(username)) ? '' : missingAuthenticator;
+  }
+
+  async function verifyResetCode(token, code) {
     const username = resolveReset(token);
-    if (!username) return { error: '重設連結已失效，請從「忘記密碼」重新寄送。' };
-    if (code !== demoResetCode) return { error: '驗證碼錯誤，請確認後重新輸入。' };
+    if (!username) return { error: invalidReset };
+    const binding = totp.readBinding(username);
+    if (!totp.isUsableBinding(binding)) return { error: missingAuthenticator };
+    const matches = await totp.matchesCode(await totp.importKey(binding), code);
+    if (resolveReset(token) !== username) return { error: invalidReset };
+    if (totp.readBinding(username) !== binding) {
+      return { error: resetAuthenticatorMessage(username) || 'Authenticator 綁定已變更，請使用目前綁定的 App 重新驗證。' };
+    }
+    if (!matches) return { error: '驗證碼錯誤或已過期，請輸入 App 目前顯示的驗證碼。' };
     const authorization = {};
-    verifiedResets.set(authorization, token);
+    verifiedResets.set(authorization, { token, binding });
     return { username, authorization };
   }
 
@@ -136,8 +149,12 @@
     }
     if (raw !== readCredential(username)) return '密碼已在另一個視窗變更，請重新開始。';
     if (!canSave()) return '流程已失效，請重新開始。';
-    if (mode === 'reset' && resolveReset(verifiedResets.get(resetAuthorization)) !== username) {
-      return '重設連結已失效，請從「忘記密碼」重新寄送。';
+    if (mode === 'reset') {
+      const verified = verifiedResets.get(resetAuthorization);
+      if (resolveReset(verified?.token) !== username) return invalidReset;
+      if (totp.readBinding(username) !== verified.binding) {
+        return resetAuthenticatorMessage(username) || 'Authenticator 綁定已變更，請重新開始驗證。';
+      }
     }
     record.history = [next, ...record.history].slice(0, Math.max(1, historySize));
     record.version = hex(global.crypto.getRandomValues(new Uint8Array(16)));
@@ -150,6 +167,6 @@
 
   global.DemoCredentials = {
     accountsKey, initialAccounts: withEmails(initialAccounts), withEmails, emailForId,
-    currentAccount, sessionProfile, requestReset, resolveReset, demoResetCode, verifyResetCode, authenticate, replacePassword,
+    currentAccount, sessionProfile, requestReset, resolveReset, resetAuthenticatorMessage, verifyResetCode, authenticate, replacePassword,
   };
 })(window);
