@@ -69,7 +69,8 @@
     const d = modal('Authenticator 設定', `
       <form class="account-form" novalidate>
         <p class="mb-0">開啟 Authenticator App，新增帳號並掃描下方 QR Code。</p>
-        <img class="account-authenticator-qr" alt="Authenticator 綁定 QR Code">
+        <img class="account-authenticator-qr" alt="Authenticator 綁定 QR Code" aria-describedby="authenticator-qr-tip">
+        <p class="subtle mb-0" id="authenticator-qr-tip">示範時若使用多台手機，請在同一次綁定中掃描同一張 QR Code。重新綁定後，每台手機都需掃描新的 QR Code。</p>
         <details class="account-demo-note">
           <summary>無法掃描 QR Code？</summary>
           <p class="mt-2 mb-1">在 App 選擇依時間產生驗證碼，並輸入設定金鑰。</p>
