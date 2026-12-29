@@ -26,13 +26,16 @@
     const d = modal('忘記密碼', `
       <form class="account-form">
         <label>帳號（Email）<input name="account" type="email" class="form-control" required maxlength="254" autocomplete="username" value="${esc(account)}"></label>
-        <p class="subtle mb-0">重設連結將寄到此帳號的 Email。</p>
+        <div>
+          <p class="subtle mb-0">若帳號符合重設資格，系統將寄送密碼重設連結。</p>
+          <p class="mb-0 account-request-status" role="status" data-request-status></p>
+        </div>
         <p class="account-error" role="alert" hidden></p>
         <div class="account-demo-note" data-demo-email hidden>
-          <strong>模擬 Email</strong>
+          <strong>密碼重設郵件（模擬）</strong>
           <p class="my-2" data-recipient></p>
-          <p class="mb-2">請在 5 分鐘內開啟連結設定新密碼。重設成功後，連結即失效。</p>
-          <a class="btn btn-outline-primary btn-sm" data-reset-link>開啟重設密碼連結</a>
+          <p class="mb-2">請於 5 分鐘內開啟連結，重設您的密碼。</p>
+          <a class="btn btn-outline-primary btn-sm" data-reset-link>重設密碼</a>
         </div>
         <div class="account-dialog-actions">
           <button class="btn btn-outline-secondary" type="button" data-cancel>關閉</button>
@@ -41,25 +44,26 @@
       </form>`);
     const form = d.querySelector('form');
     const error = form.querySelector('[role=alert]');
+    const status = form.querySelector('[data-request-status]');
     const email = form.querySelector('[data-demo-email]');
     const submit = form.querySelector('button[type=submit]');
     const anchor = form.querySelector('[data-reset-link]');
     form.addEventListener('submit', e => {
       e.preventDefault();
       error.hidden = true;
+      status.textContent = '';
+      email.hidden = true;
+      anchor.removeAttribute('href');
       try {
         const result = global.DemoCredentials.requestReset(form.elements.account.value.trim().toLowerCase());
-        if (!result) {
-          error.textContent = '無法寄送。請確認帳號已啟用，且已登記 Email。';
-          error.hidden = false;
-          return;
-        }
+        status.textContent = '請至電子郵件信箱查收密碼重設通知。';
+        submit.textContent = '重新寄送重設連結';
+        if (!result) return;
         const [local, domain] = result.email.split('@');
         email.querySelector('[data-recipient]').textContent = '已模擬寄送至 ' + local[0] + '***@' + domain;
         anchor.href = '#reset=' + result.token;
         email.hidden = false;
         form.elements.account.readOnly = true;
-        submit.textContent = '重新寄送重設連結';
         anchor.focus();
       } catch {
         error.textContent = '此瀏覽器暫時無法產生重設連結，請稍後再試。';
@@ -68,7 +72,64 @@
     });
     return d;
   }
-  function password(mode, account, onComplete, { manageCredential = false, currentPassword = '', resetToken } = {}) {
+  function verifyReset(token, onVerified) {
+    const d = modal('身分驗證', `
+      <form class="account-form" novalidate>
+        <p class="mb-0" id="reset-code-instructions">請開啟已綁定的 Authenticator App，輸入目前顯示的 6 位數驗證碼。</p>
+        <label>動態驗證碼
+          <span class="account-code">
+            <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required
+              aria-describedby="reset-code-instructions reset-code-demo reset-code-error" autofocus>
+            <span class="account-code-digits" aria-hidden="true">${'<span>–</span>'.repeat(6)}</span>
+          </span>
+        </label>
+        <p class="account-demo-note mb-0" id="reset-code-demo">示範驗證碼 <strong>${global.DemoCredentials.demoResetCode}</strong></p>
+        <p class="account-error" id="reset-code-error" role="alert" hidden></p>
+        <div class="account-dialog-actions">
+          <button class="btn btn-outline-secondary" type="button" data-cancel>取消</button>
+          <button class="btn btn-primary" type="submit">驗證</button>
+        </div>
+      </form>`);
+    const form = d.querySelector('form');
+    const code = form.elements.code;
+    const digits = d.querySelectorAll('.account-code-digits > span');
+    const error = form.querySelector('[role=alert]');
+    function updateDigits() {
+      const value = code.value.replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xFF10))
+        .replace(/[^0-9]/g, '').slice(0, digits.length);
+      if (code.value !== value) code.value = value;
+      digits.forEach((digit, index) => { digit.textContent = value[index] ?? '–'; });
+      code.removeAttribute('aria-invalid');
+      error.hidden = true;
+    }
+    code.addEventListener('input', updateDigits);
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      updateDigits();
+      let message = '請輸入完整的 6 位數驗證碼。';
+      if (code.value.length === digits.length) {
+        let result;
+        try {
+          result = global.DemoCredentials.verifyResetCode(token, code.value);
+        } catch {
+          result = { error: '此瀏覽器暫時無法完成示範驗證，請稍後再試。' };
+        }
+        if (result.authorization) {
+          d.close();
+          onVerified(result);
+          return;
+        }
+        message = result.error;
+      }
+      error.textContent = message;
+      error.hidden = false;
+      code.setAttribute('aria-invalid', 'true');
+      code.focus();
+      code.select();
+    });
+    return d;
+  }
+  function password(mode, account, onComplete, { manageCredential = false, currentPassword = '', resetAuthorization } = {}) {
     const first = mode === 'first';
     const forgot = mode === 'forgot';
     const resetting = mode === 'reset';
@@ -86,9 +147,9 @@
         <fieldset data-password ${forgot ? 'hidden disabled' : ''}>
           ${forgot ? '<p class="subtle mb-0">已模擬取得一次性重設符記，有效時間為 5 分鐘。</p>' : ''}
           ${mode === 'change' ? '<label>目前密碼<input class="form-control" name="current" type="password" autocomplete="current-password" required></label>' : ''}
-          <label>新密碼<input class="form-control" name="password" type="password" autocomplete="new-password" required></label>
+          <label>新密碼<input class="form-control" name="password" type="password" autocomplete="new-password" ${resetting ? 'placeholder="請輸入新密碼"' : ''} required></label>
           <p class="subtle mb-0">至少 ${policy.length} 碼，英文大寫、小寫、數字、特殊符號至少 ${policy.classes} 類；不得與帳號相同。${manageCredential ? '請勿沿用前 ' + policy.history + ' 次密碼。' : ''}</p>
-          <label>確認新密碼<input class="form-control" name="confirm" type="password" autocomplete="new-password" required></label>
+          <label>確認新密碼<input class="form-control" name="confirm" type="password" autocomplete="new-password" ${resetting ? 'placeholder="請再次輸入新密碼"' : ''} required></label>
           <label class="account-password-visibility"><input type="checkbox" class="form-check-input" data-show-password>顯示密碼</label>
         </fieldset>
         <p class="account-error" role="alert" hidden></p>
@@ -140,7 +201,7 @@
       submit.disabled = true;
       try {
         if (manageCredential) {
-          const message = await global.DemoCredentials.replacePassword(mode, id, current, value, policy.history, () => d.open, resetToken);
+          const message = await global.DemoCredentials.replacePassword(mode, id, current, value, policy.history, () => d.open, resetAuthorization);
           if (message) { fail(message); return; }
         }
         d.close();
@@ -153,5 +214,5 @@
     });
     return d;
   }
-  global.AccountSecurity = { modal, esc, policy, password, resetRequest };
+  global.AccountSecurity = { modal, esc, policy, password, resetRequest, verifyReset };
 })(window);

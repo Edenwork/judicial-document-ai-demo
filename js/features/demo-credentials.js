@@ -8,6 +8,8 @@
   const resetKey = 'judicial-demo.password-reset.v1';
   const sessionKey = 'judicial-demo-session';
   const resetLifetime = 5 * 60_000;
+  const demoResetCode = '246810';
+  const verifiedResets = new WeakMap();
   const initialAccounts = [
     { id: 'huang.jg', name: '黃建國', unit: '國兩司', orgId: 'directorate', role: '司長', lastLogin: '2026/08/20', status: '啟用' },
     { id: 'chen.ks', name: '陳國勝', unit: '國際科', orgId: 'international', role: '科長', lastLogin: '2026/08/20', status: '啟用' },
@@ -90,11 +92,21 @@
   }
 
   function resolveReset(token) {
+    if (!token) return null;
     const link = resetLinks().find(item => item.token === token);
     if (!link) return null;
     const profile = profileForEmail(link.email);
     return profile?.id.toLowerCase() === link.username && credentialVersion(link.username) === link.version
       ? link.username : null;
+  }
+
+  function verifyResetCode(token, code) {
+    const username = resolveReset(token);
+    if (!username) return { error: '重設連結已失效，請從「忘記密碼」重新寄送。' };
+    if (code !== demoResetCode) return { error: '驗證碼錯誤，請確認後重新輸入。' };
+    const authorization = {};
+    verifiedResets.set(authorization, token);
+    return { username, authorization };
   }
 
   async function authenticate(email, password) {
@@ -107,7 +119,7 @@
     return await digest(password, record.salt) === record.history[0] && raw === readCredential(username) ? { username, first: false } : null;
   }
 
-  async function replacePassword(mode, username, current, password, historySize, canSave, resetToken) {
+  async function replacePassword(mode, username, current, password, historySize, canSave, resetAuthorization) {
     const raw = readCredential(username);
     const record = raw ? JSON.parse(raw) : {
       salt: hex(global.crypto.getRandomValues(new Uint8Array(16))),
@@ -124,7 +136,9 @@
     }
     if (raw !== readCredential(username)) return '密碼已在另一個視窗變更，請重新開始。';
     if (!canSave()) return '流程已失效，請重新開始。';
-    if (mode === 'reset' && resolveReset(resetToken) !== username) return '重設連結已失效，請重新寄送。';
+    if (mode === 'reset' && resolveReset(verifiedResets.get(resetAuthorization)) !== username) {
+      return '重設連結已失效，請從「忘記密碼」重新寄送。';
+    }
     record.history = [next, ...record.history].slice(0, Math.max(1, historySize));
     record.version = hex(global.crypto.getRandomValues(new Uint8Array(16)));
     global.localStorage.setItem(credentialKeyFor(username), JSON.stringify(record));
@@ -136,6 +150,6 @@
 
   global.DemoCredentials = {
     accountsKey, initialAccounts: withEmails(initialAccounts), withEmails, emailForId,
-    currentAccount, sessionProfile, requestReset, resolveReset, authenticate, replacePassword,
+    currentAccount, sessionProfile, requestReset, resolveReset, demoResetCode, verifyResetCode, authenticate, replacePassword,
   };
 })(window);

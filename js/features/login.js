@@ -36,27 +36,34 @@
   });
 
   function openResetLink() {
-    if (!global.location.hash.startsWith("#reset=")) return;
+    if (!global.location.hash.startsWith("#reset=")) {
+      if (resetDialog?.open) resetDialog.close();
+      return;
+    }
     const token = global.location.hash.slice("#reset=".length);
     let account = null;
     try {
       if (/^[a-f0-9]{64}$/.test(token)) account = credentials.resolveReset(token);
     } catch { /* The Demo link requires browser storage. */ }
-    resetRequestDialog?.close();
-    resetDialog?.close();
+    if (resetRequestDialog?.open) resetRequestDialog.close();
+    if (resetDialog?.open) resetDialog.close();
     if (!account) {
       showMessage("重設連結已失效，請從「忘記密碼」重新寄送。");
       return;
     }
     loginMessage.hidden = true;
-    resetDialog = global.AccountSecurity.password("reset", account, id => {
-      accountInput.value = credentials.emailForId(id);
-      passwordInput.value = "";
-      passwordInput.classList.remove("is-invalid");
-      form.classList.remove("was-validated");
-      global.history.replaceState(null, "", global.location.pathname + global.location.search);
-      showMessage("示範密碼已重設，請使用新密碼登入。");
-    }, { manageCredential: true, resetToken: token });
+    resetDialog = global.AccountSecurity.verifyReset(token, ({ username, authorization }) => {
+      const passwordDialog = global.AccountSecurity.password("reset", username, id => {
+        accountInput.value = credentials.emailForId(id);
+        passwordInput.value = "";
+        passwordInput.classList.remove("is-invalid");
+        form.classList.remove("was-validated");
+        global.history.replaceState(null, "", global.location.pathname + global.location.search);
+        showMessage("密碼重設成功，請重新登入。");
+        passwordDialog.addEventListener("close", () => passwordInput.focus(), { once: true });
+      }, { manageCredential: true, resetAuthorization: authorization });
+      resetDialog = passwordDialog;
+    });
   }
 
   global.addEventListener("hashchange", openResetLink);

@@ -17,6 +17,38 @@
 .account-demo-note { font-size: var(--font-size-sm); background: #f1f5f9; color: #526274; padding: 12px; border-radius: 8px; }
 .account-danger-note { padding: 16px; color: var(--color-danger-700, #b42318); background: var(--color-danger-100, #fef3f2); border-radius: 8px; }
 .account-error { color: var(--color-danger-700, #b42318); margin: 0; }
+.account-request-status:not(:empty) { margin-top: 8px; }
+.account-code { position: relative; width: min(100%, 22rem); }
+.account-code input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 1rem;
+}
+.account-code-digits {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(4px, 2vw, 10px);
+  border-radius: var(--radius-md, 8px);
+}
+.account-code-digits > span {
+  display: grid;
+  min-height: 48px;
+  place-items: center;
+  border: 1px solid var(--color-border-default, #dbe2ea);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface-page, #f8fafc);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.account-code input[aria-invalid="true"] + .account-code-digits > span {
+  border-color: var(--color-danger-700, #b42318);
+}
+.account-code:focus-within .account-code-digits {
+  outline: 2px solid var(--color-action-primary, #2475c5);
+  outline-offset: 3px;
+}
 .account-dialog .btn-danger { background: #b42318; border-color: #b42318; color: #fff; }
 .account-dialog .btn-danger:hover { background: #912018; border-color: #912018; }
 .account-management-tools { margin-top: 24px; border-top: 1px solid var(--color-border-default, #dbe2ea); padding-top: 20px; }
