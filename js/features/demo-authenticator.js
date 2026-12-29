@@ -79,8 +79,9 @@
         ${codeField('authenticator-code-instructions authenticator-demo-code authenticator-code-error')}
         <p class="account-error" id="authenticator-code-error" role="alert" hidden></p>
         <p class="account-demo-note mb-0" id="authenticator-demo-code">
-          示範驗證碼 <strong class="font-monospace" data-demo-code>產生中</strong><br>
-          沒有手機時，可直接輸入此驗證碼。每 30 秒更新。
+          示範驗證碼 <strong class="font-monospace" data-demo-code>產生中</strong>
+          <span class="account-code-countdown" role="timer" data-demo-countdown hidden></span><br>
+          沒有手機時，可直接輸入此驗證碼。
         </p>
         <p class="subtle mb-0">本機示範。App 內會新增名為 Judicial AI Demo 的項目。</p>
         <div class="account-dialog-actions">
@@ -93,7 +94,7 @@
     const field = bindCodeField(form);
     const submit = form.querySelector('button[type=submit]');
     const key = totp.importKey(binding);
-    const stopDemoCode = showDemoCode(d, form.querySelector('[data-demo-code]'), key);
+    const stopDemoCode = showDemoCode(d, form.querySelector('#authenticator-demo-code'), key);
 
     form.addEventListener('submit', async event => {
       event.preventDefault();

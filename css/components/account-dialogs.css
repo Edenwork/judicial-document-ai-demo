@@ -49,6 +49,11 @@
   outline: 2px solid var(--color-action-primary, #2475c5);
   outline-offset: 3px;
 }
+.account-code-countdown {
+  margin-inline-start: 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .account-authenticator-qr {
   display: block;
   width: min(100%, 224px);

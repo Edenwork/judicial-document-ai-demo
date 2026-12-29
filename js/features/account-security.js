@@ -108,8 +108,11 @@
       },
     };
   }
-  function showDemoCode(dialog, display, key) {
+  function showDemoCode(dialog, note, key) {
     const totp = global.DemoTotp;
+    const display = note.querySelector('[data-demo-code]');
+    const countdown = note.querySelector('[data-demo-countdown]');
+    let displayedStep;
     let timer;
     let stopped = false;
     function stop() {
@@ -117,14 +120,29 @@
       global.clearTimeout(timer);
     }
     async function update() {
+      if (stopped || !dialog.open) return;
       const step = Math.floor(Date.now() / totp.stepMs);
       try {
-        const code = await totp.generateCode(await key, step);
+        const code = displayedStep === step ? null : await totp.generateCode(await key, step);
         if (stopped || !dialog.open) return;
-        display.textContent = code;
-        timer = global.setTimeout(update, Math.max(0, (step + 1) * totp.stepMs - Date.now()));
+        const remaining = (step + 1) * totp.stepMs - Date.now();
+        if (remaining > 0 && remaining <= totp.stepMs) {
+          if (code !== null) {
+            display.textContent = code;
+            displayedStep = step;
+          }
+          const seconds = String(Math.ceil(remaining / 1000)).padStart(2, '0');
+          countdown.textContent = `距更新 ${seconds} 秒`;
+          countdown.hidden = false;
+          timer = global.setTimeout(update, remaining % 1000 || 1000);
+        } else {
+          timer = global.setTimeout(update, 0);
+        }
       } catch {
-        if (!stopped && dialog.open) display.textContent = '暫時無法顯示';
+        if (!stopped && dialog.open) {
+          display.textContent = '暫時無法顯示';
+          countdown.hidden = true;
+        }
       }
     }
     dialog.addEventListener('close', stop, { once: true });
@@ -169,7 +187,8 @@
         ${codeField(description, { autofocus: true })}
         <p class="account-error" id="reset-code-error" role="alert" hidden></p>
         ${previewKey ? `<p class="account-demo-note mb-0" id="reset-preview-code">
-          示範驗證碼 <strong class="font-monospace" data-demo-code>產生中</strong>，每 30 秒更新。
+          示範驗證碼 <strong class="font-monospace" data-demo-code>產生中</strong>
+          <span class="account-code-countdown" role="timer" data-demo-countdown hidden></span>
         </p>` : ''}
         <div class="account-dialog-actions">
           <button class="btn btn-outline-secondary" type="button" data-cancel>取消</button>
@@ -179,7 +198,7 @@
     const form = d.querySelector('form');
     const field = bindCodeField(form);
     const submit = form.querySelector('button[type=submit]');
-    if (previewKey) showDemoCode(d, form.querySelector('[data-demo-code]'), previewKey);
+    if (previewKey) showDemoCode(d, form.querySelector('#reset-preview-code'), previewKey);
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (submit.disabled) return;
