@@ -38,6 +38,12 @@
       App.openPasswordChange();
     });
 
+    document.getElementById("authenticatorSettings").addEventListener("click", function () {
+      setMenuOpen(false);
+      trigger.focus();
+      global.DemoAuthenticator.openSettings();
+    });
+
     logoutButton.addEventListener("click", function () {
       logoutButton.disabled = true;
       logoutButton.querySelector("span").textContent = "登出中...";

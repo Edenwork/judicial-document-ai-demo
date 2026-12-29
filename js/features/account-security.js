@@ -72,27 +72,18 @@
     });
     return d;
   }
-  function verifyReset(token, onVerified) {
-    const d = modal('身分驗證', `
-      <form class="account-form" novalidate>
-        <p class="mb-0" id="reset-code-instructions">請開啟已綁定的 Authenticator App，輸入目前顯示的 6 位數驗證碼。</p>
-        <label>動態驗證碼
+  function codeField(descriptionIds, { autofocus = false } = {}) {
+    return `<label>動態驗證碼
           <span class="account-code">
             <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required
-              aria-describedby="reset-code-instructions reset-code-demo reset-code-error" autofocus>
+              aria-describedby="${esc(descriptionIds)}" ${autofocus ? 'autofocus' : ''}>
             <span class="account-code-digits" aria-hidden="true">${'<span>–</span>'.repeat(6)}</span>
           </span>
-        </label>
-        <p class="account-demo-note mb-0" id="reset-code-demo">示範驗證碼 <strong>${global.DemoCredentials.demoResetCode}</strong></p>
-        <p class="account-error" id="reset-code-error" role="alert" hidden></p>
-        <div class="account-dialog-actions">
-          <button class="btn btn-outline-secondary" type="button" data-cancel>取消</button>
-          <button class="btn btn-primary" type="submit">驗證</button>
-        </div>
-      </form>`);
-    const form = d.querySelector('form');
+        </label>`;
+  }
+  function bindCodeField(form) {
     const code = form.elements.code;
-    const digits = d.querySelectorAll('.account-code-digits > span');
+    const digits = form.querySelectorAll('.account-code-digits > span');
     const error = form.querySelector('[role=alert]');
     function updateDigits() {
       const value = code.value.replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xFF10))
@@ -103,29 +94,54 @@
       error.hidden = true;
     }
     code.addEventListener('input', updateDigits);
+    return {
+      read() {
+        updateDigits();
+        return code.value.length === digits.length ? code.value : '';
+      },
+      showError(message) {
+        error.textContent = message;
+        error.hidden = false;
+        code.setAttribute('aria-invalid', 'true');
+        code.focus();
+        code.select();
+      },
+    };
+  }
+  function verifyReset(token, onVerified) {
+    const d = modal('身分驗證', `
+      <form class="account-form" novalidate>
+        <p class="mb-0" id="reset-code-instructions">請開啟已綁定的 Authenticator App，輸入目前顯示的 6 位數驗證碼。</p>
+        ${codeField('reset-code-instructions reset-code-demo reset-code-error', { autofocus: true })}
+        <p class="account-demo-note mb-0" id="reset-code-demo">示範驗證碼 <strong>${global.DemoCredentials.demoResetCode}</strong></p>
+        <p class="account-error" id="reset-code-error" role="alert" hidden></p>
+        <div class="account-dialog-actions">
+          <button class="btn btn-outline-secondary" type="button" data-cancel>取消</button>
+          <button class="btn btn-primary" type="submit">驗證</button>
+        </div>
+      </form>`);
+    const form = d.querySelector('form');
+    const field = bindCodeField(form);
     form.addEventListener('submit', e => {
       e.preventDefault();
-      updateDigits();
-      let message = '請輸入完整的 6 位數驗證碼。';
-      if (code.value.length === digits.length) {
-        let result;
-        try {
-          result = global.DemoCredentials.verifyResetCode(token, code.value);
-        } catch {
-          result = { error: '此瀏覽器暫時無法完成示範驗證，請稍後再試。' };
-        }
-        if (result.authorization) {
-          d.close();
-          onVerified(result);
-          return;
-        }
-        message = result.error;
+      const code = field.read();
+      if (!code) {
+        field.showError('請輸入完整的 6 位數驗證碼。');
+        return;
       }
-      error.textContent = message;
-      error.hidden = false;
-      code.setAttribute('aria-invalid', 'true');
-      code.focus();
-      code.select();
+      let result;
+      try {
+        result = global.DemoCredentials.verifyResetCode(token, code);
+      } catch {
+        field.showError('此瀏覽器暫時無法完成示範驗證，請稍後再試。');
+        return;
+      }
+      if (result.error) {
+        field.showError(result.error);
+        return;
+      }
+      d.close();
+      onVerified(result);
     });
     return d;
   }
@@ -214,5 +230,5 @@
     });
     return d;
   }
-  global.AccountSecurity = { modal, esc, policy, password, resetRequest, verifyReset };
+  global.AccountSecurity = { modal, esc, policy, password, resetRequest, verifyReset, codeField, bindCodeField };
 })(window);

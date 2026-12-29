@@ -65,6 +65,9 @@
           <button class="user-menu-item" id="changePassword" type="button">
             <i data-lucide="key-round"></i><span>變更密碼</span>
           </button>
+          <button class="user-menu-item" id="authenticatorSettings" type="button">
+            <i data-lucide="shield-check" aria-hidden="true"></i><span>Authenticator 設定</span>
+          </button>
           <button class="user-menu-item user-menu-item--danger" id="logoutButton" type="button">
             <i data-lucide="log-out"></i><span>登出</span>
           </button>
@@ -1427,6 +1430,8 @@
   <script src="js/features/reports.js" defer></script>
   <script src="js/features/demo-credentials.js" defer></script>
   <script src="js/features/account-security.js" defer></script>
+  <script src="js/vendor/qrcode-generator/qrcode.js" defer></script>
+  <script src="js/features/demo-authenticator.js" defer></script>
   <script src="js/features/account-delegation.js" defer></script>
   <script src="js/features/organization-policy.js" defer></script>
   <script src="js/features/admin.js" defer></script>
