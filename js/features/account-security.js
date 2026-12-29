@@ -108,21 +108,69 @@
       },
     };
   }
-  function verifyReset(token, account, onVerified) {
+  function showDemoCode(dialog, display, key) {
+    const totp = global.DemoTotp;
+    let timer;
+    let stopped = false;
+    function stop() {
+      stopped = true;
+      global.clearTimeout(timer);
+    }
+    async function update() {
+      const step = Math.floor(Date.now() / totp.stepMs);
+      try {
+        const code = await totp.generateCode(await key, step);
+        if (stopped || !dialog.open) return;
+        display.textContent = code;
+        timer = global.setTimeout(update, Math.max(0, (step + 1) * totp.stepMs - Date.now()));
+      } catch {
+        if (!stopped && dialog.open) display.textContent = '暫時無法顯示';
+      }
+    }
+    dialog.addEventListener('close', stop, { once: true });
+    update();
+    return stop;
+  }
+  function verifyReset(token, account, onVerified, onPreview) {
     const credentials = global.DemoCredentials;
     const message = credentials.resetAuthenticatorMessage(account);
     if (message) {
-      return modal('身分驗證', `
+      const d = modal('身分驗證', `
         <p class="account-demo-note mb-0" role="status">${esc(message)}</p>
         <div class="account-dialog-actions">
-          <button class="btn btn-primary" type="button" data-cancel>返回登入</button>
+          <button class="btn btn-outline-secondary" type="button" data-cancel>返回登入</button>
+          <button class="btn btn-primary" type="button" data-reset-preview>預覽重設流程</button>
         </div>`);
+      d.querySelector('[data-reset-preview]').onclick = () => {
+        d.close();
+        onPreview();
+      };
+      return d;
     }
-    const d = modal('身分驗證', `
+    return resetCodeDialog(code => credentials.verifyResetCode(token, code), onVerified);
+  }
+  function previewResetVerification(onVerified) {
+    const totp = global.DemoTotp;
+    const { binding } = totp.createEnrollment();
+    const key = totp.importKey(binding);
+    return resetCodeDialog(async code => {
+      const matches = await totp.matchesCode(await key, code);
+      return matches ? {} : { error: '驗證碼錯誤或已過期，請輸入畫面目前顯示的示範碼。' };
+    }, onVerified, key);
+  }
+  function resetCodeDialog(verify, onVerified, previewKey) {
+    const instructions = previewKey
+      ? '請輸入畫面上的 6 位數示範碼。這是操作預覽，使用獨立的示範驗證碼。'
+      : '請開啟已綁定的 Authenticator App，輸入目前顯示的 6 位數驗證碼。';
+    const description = 'reset-code-instructions reset-code-error' + (previewKey ? ' reset-preview-code' : '');
+    const d = modal(previewKey ? '預覽｜身分驗證' : '身分驗證', `
       <form class="account-form" novalidate>
-        <p class="mb-0" id="reset-code-instructions">請開啟已綁定的 Authenticator App，輸入目前顯示的 6 位數驗證碼。</p>
-        ${codeField('reset-code-instructions reset-code-error', { autofocus: true })}
+        <p class="mb-0" id="reset-code-instructions">${instructions}</p>
+        ${codeField(description, { autofocus: true })}
         <p class="account-error" id="reset-code-error" role="alert" hidden></p>
+        ${previewKey ? `<p class="account-demo-note mb-0" id="reset-preview-code">
+          示範驗證碼 <strong class="font-monospace" data-demo-code>產生中</strong>，每 30 秒更新。
+        </p>` : ''}
         <div class="account-dialog-actions">
           <button class="btn btn-outline-secondary" type="button" data-cancel>取消</button>
           <button class="btn btn-primary" type="submit">驗證</button>
@@ -131,6 +179,7 @@
     const form = d.querySelector('form');
     const field = bindCodeField(form);
     const submit = form.querySelector('button[type=submit]');
+    if (previewKey) showDemoCode(d, form.querySelector('[data-demo-code]'), previewKey);
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (submit.disabled) return;
@@ -142,7 +191,7 @@
       let result;
       submit.disabled = true;
       try {
-        result = await credentials.verifyResetCode(token, code);
+        result = await verify(code);
       } catch {
         result = { error: '此瀏覽器暫時無法完成示範驗證，請稍後再試。' };
       } finally {
@@ -161,12 +210,14 @@
   function password(mode, account, onComplete, { manageCredential = false, currentPassword = '', resetAuthorization } = {}) {
     const first = mode === 'first';
     const forgot = mode === 'forgot';
-    const resetting = mode === 'reset';
+    const preview = mode === 'preview';
+    const resetting = mode === 'reset' || preview;
     let simulatedTokenUntil = 0;
     const displayAccount = manageCredential ? global.DemoCredentials.emailForId(account) : account;
-    const title = { first: '首次登入：變更預設密碼', forgot: '忘記密碼／重設密碼', reset: '重設密碼', change: '變更密碼' }[mode];
+    const title = { first: '首次登入：變更預設密碼', forgot: '忘記密碼／重設密碼', reset: '重設密碼', preview: '預覽｜重設密碼', change: '變更密碼' }[mode];
     const d = modal(title, `
       ${first ? '<p>請先變更預設密碼，完成後即可進入系統。</p>' : ''}
+      ${preview ? '<p>請使用任意符合規則的測試密碼完成預覽。</p>' : ''}
       <form class="account-form">
         <label>帳號（Email）<input name="account" type="email" class="form-control" required maxlength="254" autocomplete="username" value="${esc(displayAccount)}" ${account ? 'readonly' : ''}></label>
         ${forgot ? `<section data-verification>
@@ -243,5 +294,7 @@
     });
     return d;
   }
-  global.AccountSecurity = { modal, esc, policy, password, resetRequest, verifyReset, codeField, bindCodeField };
+  global.AccountSecurity = {
+    modal, esc, policy, password, resetRequest, verifyReset, previewResetVerification, codeField, bindCodeField, showDemoCode,
+  };
 })(window);

@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  const { modal, esc, codeField, bindCodeField } = global.AccountSecurity;
+  const { modal, esc, codeField, bindCodeField, showDemoCode } = global.AccountSecurity;
   const credentials = global.DemoCredentials;
   const totp = global.DemoTotp;
   const issuer = 'Judicial AI Demo';
@@ -92,23 +92,8 @@
     form.querySelector('img').src = qrImage;
     const field = bindCodeField(form);
     const submit = form.querySelector('button[type=submit]');
-    const codeDisplay = form.querySelector('[data-demo-code]');
     const key = totp.importKey(binding);
-    let updateTimer;
-    async function updateDemoCode() {
-      const step = Math.floor(Date.now() / totp.stepMs);
-      try {
-        const code = await totp.generateCode(await key, step);
-        if (!d.open || !form.contains(codeDisplay)) return;
-        codeDisplay.textContent = code;
-        const untilNextStep = (step + 1) * totp.stepMs - Date.now();
-        updateTimer = global.setTimeout(updateDemoCode, Math.max(0, untilNextStep));
-      } catch {
-        codeDisplay.textContent = '暫時無法顯示';
-      }
-    }
-    d.addEventListener('close', () => global.clearTimeout(updateTimer), { once: true });
-    updateDemoCode();
+    const stopDemoCode = showDemoCode(d, form.querySelector('[data-demo-code]'), key);
 
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -134,7 +119,7 @@
           field.showError('此帳號已有綁定紀錄，請重新開啟 Authenticator 設定。');
           return;
         }
-        global.clearTimeout(updateTimer);
+        stopDemoCode();
         showStatus('Authenticator 綁定成功。', d);
       } catch {
         if (d.open) field.showError('此瀏覽器暫時無法完成示範綁定，請稍後再試。');

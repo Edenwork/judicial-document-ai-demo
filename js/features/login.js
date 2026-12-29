@@ -35,6 +35,20 @@
     resetRequestDialog = global.AccountSecurity.resetRequest(accountInput.value.trim());
   });
 
+  function openResetPreview() {
+    try {
+      resetDialog = global.AccountSecurity.previewResetVerification(() => {
+        const previewDialog = global.AccountSecurity.password("preview", "preview@example.com", () => {
+          showMessage("密碼重設預覽完成。");
+          previewDialog.addEventListener("close", () => forgotButton.focus(), { once: true });
+        });
+        resetDialog = previewDialog;
+      });
+    } catch {
+      showMessage("此瀏覽器暫時無法開啟密碼重設預覽。");
+    }
+  }
+
   function openResetLink() {
     if (!global.location.hash.startsWith("#reset=")) {
       if (resetDialog?.open) resetDialog.close();
@@ -63,7 +77,7 @@
         passwordDialog.addEventListener("close", () => passwordInput.focus(), { once: true });
       }, { manageCredential: true, resetAuthorization: authorization });
       resetDialog = passwordDialog;
-    });
+    }, openResetPreview);
   }
 
   global.addEventListener("hashchange", openResetLink);
