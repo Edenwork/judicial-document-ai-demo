@@ -64,6 +64,22 @@
     return global.localStorage.getItem(credentialKeyFor(username));
   }
 
+  function demoLoginOptions() {
+    const accounts = profiles();
+    const preferred = accounts.find(profile => profile.id.toLowerCase() === account);
+    const usesInitialPassword = profile => profile &&
+      profileForEmail(profile.email)?.id === profile.id && !readCredential(profile.id.toLowerCase());
+    const alternative = accounts.find(profile =>
+      profile.id.toLowerCase() !== account &&
+      initialAccounts.some(sample => sample.id === profile.id) &&
+      usesInitialPassword(profile));
+    return {
+      email: preferred?.email || '',
+      password: usesInitialPassword(preferred) ? initialPassword : '',
+      alternative: alternative ? { email: alternative.email, password: initialPassword } : null,
+    };
+  }
+
   const credentialVersion = username => JSON.parse(readCredential(username))?.version ?? null;
 
   function sessionProfile() {
@@ -166,7 +182,7 @@
   }
 
   global.DemoCredentials = {
-    accountsKey, initialAccounts: withEmails(initialAccounts), withEmails, emailForId,
+    accountsKey, initialAccounts: withEmails(initialAccounts), withEmails, emailForId, demoLoginOptions,
     currentAccount, sessionProfile, requestReset, resolveReset, resetAuthenticatorMessage, verifyResetCode, authenticate, replacePassword,
   };
 })(window);

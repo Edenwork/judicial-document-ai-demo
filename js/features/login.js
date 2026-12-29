@@ -8,6 +8,7 @@
   const loginButton = document.getElementById("loginButton");
   const loginMessage = document.getElementById("loginMessage");
   const forgotButton = document.getElementById("forgotPassword");
+  const alternateButton = document.getElementById("alternateDemoAccount");
   const credentials = global.DemoCredentials;
   const loginButtonContent = loginButton.innerHTML;
   let resetRequestDialog;
@@ -21,6 +22,38 @@
     loginMessage.textContent = message;
     loginMessage.hidden = false;
   }
+
+  function prepareDemoLogin() {
+    try {
+      const options = credentials.demoLoginOptions();
+      accountInput.value = options.email;
+      passwordInput.value = options.password;
+      alternateButton.hidden = Boolean(options.password) || !options.alternative;
+      if (!options.password) {
+        showMessage("此帳號目前無法使用預設密碼。請輸入可用的帳號與目前密碼。");
+      }
+    } catch {
+      showMessage("此瀏覽器暫時無法讀取 Demo 帳號。");
+    }
+  }
+
+  alternateButton.addEventListener("click", function () {
+    try {
+      const { alternative } = credentials.demoLoginOptions();
+      if (alternative) {
+        accountInput.value = alternative.email;
+        passwordInput.value = alternative.password;
+        accountInput.classList.remove("is-invalid");
+        passwordInput.classList.remove("is-invalid");
+        form.classList.remove("was-validated");
+        showMessage("已填入另一個可用的 Demo 帳號。首次登入時請變更預設密碼。");
+        loginButton.focus();
+        alternateButton.hidden = true;
+        return;
+      }
+    } catch { /* The browser may restrict Demo storage. */ }
+    showMessage("目前無其他可用預設密碼登入的 Demo 帳號。請使用你的帳號與目前密碼。");
+  });
 
   passwordToggle.addEventListener("click", function () {
     const showPassword = passwordInput.type === "password";
@@ -81,11 +114,13 @@
   }
 
   global.addEventListener("hashchange", openResetLink);
+  prepareDemoLogin();
   openResetLink();
 
   function restoreLoginButton() {
     loginButton.disabled = false;
     forgotButton.disabled = false;
+    alternateButton.disabled = false;
     loginButton.innerHTML = loginButtonContent;
     renderIcons();
   }
@@ -112,6 +147,7 @@
 
     loginButton.disabled = true;
     forgotButton.disabled = true;
+    alternateButton.disabled = true;
     loginButton.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>驗證身分中...</span>';
     const email = accountInput.value.trim();
     const password = passwordInput.value;
@@ -120,6 +156,7 @@
       if (!result) {
         passwordInput.classList.add("is-invalid");
         showMessage("Email 或密碼不正確，可使用「忘記密碼」重設示範密碼。");
+        alternateButton.hidden = !credentials.demoLoginOptions().alternative;
         restoreLoginButton();
         passwordInput.focus();
         return;
